@@ -1,0 +1,116 @@
+{
+  "suite": "standalone-iam",
+  "image": "chrislusf/seaweedfs:4.57@sha256:ac75168c58bd25cb9a01ae7e41647373c53a20894ed5696f3aa2d17f12a29e6f",
+  "imageId": "sha256:b972322f37c67f1b3824d17a9e06057dbf14e047d39f6b2e90b495857b2dd3b4",
+  "version": "version 30GB 4.57 7ccf7eddd linux amd64 go: go1.27.4",
+  "gatewayArgs": [
+    "server",
+    "-dir=/data",
+    "-ip.bind=0.0.0.0",
+    "-master.volumeSizeLimitMB=64",
+    "-volume.max=16",
+    "-filer",
+    "-s3",
+    "-s3.config=/etc/seaweedfs/s3.json",
+    "-s3.port.iceberg=0",
+    "-s3.port.lance=0",
+    "-webdav=false",
+    "-s3.iam.readOnly=false",
+    "-iam",
+    "-iam.port=8111"
+  ],
+  "startedAt": "2026-12-20T23:17:38Z",
+  "observations": [
+    {
+      "check": "server.version",
+      "required": false,
+      "outcome": "noted",
+      "detail": "version 30GB 4.57 7ccf7eddd linux amd64 go: go1.27.4",
+      "pass": true
+    },
+    {
+      "check": "standalone.iam.ListUsers.staticIdentity",
+      "required": false,
+      "outcome": "ok",
+      "detail": "bootstrap identity from -s3.config",
+      "pass": true
+    },
+    {
+      "check": "standalone.iam.ListUsers.unknownKey",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "standalone.iam.ListUsers.wrongSecret",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "standalone.iam.ListUsers.unsigned",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "standalone.iam.CreateUser.unsigned",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateUser.storeAdmin",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.PutUserPolicy.storeAdmin",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 400,
+      "errorCode": "MalformedPolicyDocument",
+      "detail": "not a valid action: 'Admin'",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateAccessKey.storeAdmin",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "standalone.iam.ListUsers.storeAdmin",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "standalone.iam.CreateUser",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "embedded.iam.GetUser.createdOnStandalone",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "standalone.iam.CreateAccessKey",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "s3.keyFromStandaloneIAM.authenticates",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    }
+  ]
+}

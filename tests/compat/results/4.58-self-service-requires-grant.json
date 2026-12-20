@@ -1,0 +1,121 @@
+{
+  "suite": "self-service-requires-grant",
+  "image": "chrislusf/seaweedfs:4.58@sha256:f26673b1a6c7545d8b68f70513ebe07b71d2c5d1173357039e5b679bcb5ea168",
+  "imageId": "sha256:b39b5647985c72a7186fdefacffd024f7f2f5b3d94bcbff6a49cd0895fab3886",
+  "version": "version 30GB 4.58 de24ffb09 linux amd64 go: go1.27.5",
+  "gatewayArgs": [
+    "server",
+    "-dir=/data",
+    "-ip.bind=0.0.0.0",
+    "-master.volumeSizeLimitMB=64",
+    "-volume.max=16",
+    "-filer",
+    "-s3",
+    "-s3.config=/etc/seaweedfs/s3.json",
+    "-s3.port.iceberg=0",
+    "-s3.port.lance=0",
+    "-webdav=false",
+    "-s3.iam.readOnly=false",
+    "-s3.iam.selfServiceRequiresGrant=true"
+  ],
+  "startedAt": "2026-12-20T23:17:00Z",
+  "observations": [
+    {
+      "check": "server.version",
+      "required": false,
+      "outcome": "noted",
+      "detail": "version 30GB 4.58 de24ffb09 linux amd64 go: go1.27.5",
+      "pass": true
+    },
+    {
+      "check": "s3.CreateBucket",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateUser",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.PutUserPolicy",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateAccessKey.admin",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "s3.ListObjectsV2.userKey",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateAccessKey.self",
+      "required": true,
+      "expected": "HTTP 403 error AccessDenied",
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateAccessKey.selfImplicit",
+      "required": true,
+      "expected": "HTTP 403 error AccessDenied",
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "iam.ListAccessKeys.self",
+      "required": true,
+      "expected": "HTTP 403 error AccessDenied",
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "iam.DeleteAccessKey.self",
+      "required": true,
+      "expected": "HTTP 403 error AccessDenied",
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "iam.ListAccessKeys.admin",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.selfService.noKeysMinted",
+      "required": true,
+      "expected": "condition holds",
+      "outcome": "ok",
+      "detail": "1 key(s)",
+      "pass": true
+    }
+  ]
+}

@@ -1,7 +1,15 @@
 # Pulumi provider for SeaweedFS
 
-**Status: design stage.** This repository contains the [implementation plan](PLAN.md).
-There is no installable provider or SDK yet.
+**Status: API verification.** There is no installable provider or SDK yet. The
+[implementation plan](PLAN.md) describes the design. The first phase is complete: a
+disposable compatibility suite verifies the SeaweedFS S3 and IAM behavior the provider
+needs.
+
+- [SeaweedFS API compatibility](docs/compatibility.md): tested releases, error codes,
+  deviations from AWS, and how the provider must handle them
+- [Minimum supported gateway configuration](docs/gateway-setup.md): required flags and
+  bootstrap identity
+- [Tests](tests/README.md): how to run the compatibility suite
 
 The goal is to manage buckets, users, access policies, and credentials on an existing
 [SeaweedFS](https://github.com/seaweedfs/seaweedfs) deployment from Pulumi. The provider
