@@ -30,13 +30,21 @@ import (
 const (
 	propagationTimeout = 15 * time.Second
 	callTimeout        = 30 * time.Second
+	subtestTimeout     = 5 * time.Minute
 )
+
+func TestMain(m *testing.M) {
+	fixture.Main(m)
+}
 
 type env struct {
 	t     *testing.T
 	gw    *fixture.Gateway
 	rec   *recorder
 	admin fixture.Credentials
+
+	mu      sync.Mutex
+	clients map[string]any
 }
 
 func newEnv(t *testing.T, suite string, opts fixture.Options) *env {
@@ -51,22 +59,50 @@ func newEnv(t *testing.T, suite string, opts fixture.Options) *env {
 	return e
 }
 
+// client returns a cached client for the current endpoint and key, so retry
+// loops do not build a new HTTP transport on every attempt.
+func client[T any](e *env, kind string, c fixture.Credentials, build func() T) T {
+	k := kind + "|" + e.gw.Endpoint + "|" + e.gw.IAMEndpoint + "|" + c.AccessKeyID + "|" + c.SecretAccessKey
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.clients == nil {
+		e.clients = map[string]any{}
+	}
+	if v, ok := e.clients[k]; ok {
+		return v.(T)
+	}
+	v := build()
+	e.clients[k] = v
+	return v
+}
+
 func (e *env) s3(c fixture.Credentials) *s3.Client {
-	return fixture.S3Client(e.gw.Endpoint, fixture.DefaultRegion, c)
+	return client(e, "s3", c, func() *s3.Client { return fixture.S3Client(e.gw.Endpoint, fixture.DefaultRegion, c) })
 }
 
 func (e *env) iam(c fixture.Credentials) *iam.Client {
-	return fixture.IAMClient(e.gw.Endpoint, fixture.DefaultRegion, c)
+	return client(e, "iam", c, func() *iam.Client { return fixture.IAMClient(e.gw.Endpoint, fixture.DefaultRegion, c) })
+}
+
+// sepIAM targets the standalone IAM listener.
+func (e *env) sepIAM(c fixture.Credentials) *iam.Client {
+	return client(e, "sep", c, func() *iam.Client { return fixture.IAMClient(e.gw.IAMEndpoint, fixture.DefaultRegion, c) })
 }
 
 func (e *env) raw(c fixture.Credentials, form url.Values) (int, string, error) {
-	ctx, cancel := ctx()
+	ctx, cancel := callCtx()
 	defer cancel()
 	return fixture.SignedIAM(ctx, fixture.RestrictedHTTPClient(e.gw.Endpoint), e.gw.Endpoint, fixture.DefaultRegion, c.AccessKeyID, c.SecretAccessKey, form)
 }
 
-func ctx() (context.Context, context.CancelFunc) {
+// callCtx bounds a single request or retry attempt.
+func callCtx() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), callTimeout)
+}
+
+// subCtx bounds a whole subtest, which may include several retry loops.
+func subCtx() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.Background(), subtestTimeout)
 }
 
 // eventually retries fn until it returns nil or timeout elapses, returning the
@@ -84,7 +120,7 @@ func eventually(timeout time.Duration, fn func() error) (time.Duration, error) {
 
 func (e *env) waitAuthenticates(k fixture.Credentials) error {
 	_, err := eventually(propagationTimeout, func() error {
-		c, cancel := ctx()
+		c, cancel := callCtx()
 		defer cancel()
 		_, err := e.s3(k).ListBuckets(c, &s3.ListBucketsInput{})
 		return err
@@ -98,11 +134,23 @@ func TestWritableGateway(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, "writable", fixture.Options{})
 
-	t.Run("Signing", e.testSigning)
+	// Later steps depend on the resources earlier ones create. Stop at the
+	// first failed foundation step rather than piling up follow-on failures.
+	must := func() {
+		if t.Failed() {
+			t.FailNow()
+		}
+	}
+	e.rec.within(t, "Signing", e.testSigning)
+	must()
 	buckets := e.testBuckets(t)
+	must()
 	user := e.testUsers(t)
+	must()
 	e.testPolicies(t, user, buckets)
+	must()
 	key := e.testAccessKeys(t, user)
+	must()
 	e.testAccessBoundaries(t, user, key, buckets)
 	e.testKeyEdgeCases(t, user, key)
 	e.testConcurrency(t)
@@ -116,7 +164,7 @@ func TestWritableGateway(t *testing.T) {
 func TestReadOnlyDefault(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, "iam-readonly-default", fixture.Options{IAMReadOnly: true})
-	c, cancel := ctx()
+	c, cancel := subCtx()
 	defer cancel()
 	admin := e.iam(e.admin)
 
@@ -140,7 +188,7 @@ func TestReadOnlyDefault(t *testing.T) {
 func TestSelfServiceRequiresGrant(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, "self-service-requires-grant", fixture.Options{SelfServiceRequiresGrant: true})
-	c, cancel := ctx()
+	c, cancel := subCtx()
 	defer cancel()
 	admin := e.iam(e.admin)
 	s3admin := e.s3(e.admin)
@@ -161,7 +209,7 @@ func TestSelfServiceRequiresGrant(t *testing.T) {
 	e.rec.secret(key.SecretAccessKey)
 
 	_, err = eventually(propagationTimeout, func() error {
-		c, cancel := ctx()
+		c, cancel := callCtx()
 		defer cancel()
 		_, err := e.s3(key).ListObjectsV2(c, &s3.ListObjectsV2Input{Bucket: &bucket})
 		return err
@@ -183,105 +231,95 @@ func TestSelfServiceRequiresGrant(t *testing.T) {
 	}
 }
 
-// TestStandaloneIAMListener records whether a separate IAM listener (the
-// provider's iamEndpoint option) can be used with the same bootstrap identity.
+// TestStandaloneIAMListener records whether the separate IAM listener started
+// by `weed server -iam` enforces authentication. None of these checks are
+// requirements: the provider does not support this listener.
 func TestStandaloneIAMListener(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, "standalone-iam", fixture.Options{StandaloneIAM: true})
-	c, cancel := ctx()
+	c, cancel := subCtx()
 	defer cancel()
-	sep := func(k fixture.Credentials) *iam.Client {
-		return fixture.IAMClient(e.gw.IAMEndpoint, fixture.DefaultRegion, k)
-	}
 
-	var err error
-	_, err = eventually(propagationTimeout, func() error {
-		c, cancel := ctx()
+	_, err := eventually(propagationTimeout, func() error {
+		c, cancel := callCtx()
 		defer cancel()
-		_, err := sep(e.admin).ListUsers(c, &iam.ListUsersInput{})
+		_, err := e.sepIAM(e.admin).ListUsers(c, &iam.ListUsersInput{})
 		return err
 	})
 	e.rec.observe("standalone.iam.ListUsers.staticIdentity", err, "bootstrap identity from -s3.config")
 
-	bogus := fixture.Credentials{AccessKeyID: "AKIAUNKNOWNUNKNOWN00", SecretAccessKey: strings.Repeat("x", 40)}
-	_, err = sep(bogus).ListUsers(c, &iam.ListUsersInput{})
-	e.rec.observe("standalone.iam.ListUsers.unknownKey", err, "")
-	wrong := fixture.Credentials{AccessKeyID: e.admin.AccessKeyID, SecretAccessKey: strings.Repeat("x", 40)}
-	_, err = sep(wrong).ListUsers(c, &iam.ListUsersInput{})
-	e.rec.observe("standalone.iam.ListUsers.wrongSecret", err, "")
-	form := url.Values{"Action": {"ListUsers"}, "Version": {"2010-05-08"}}
-	req, _ := http.NewRequestWithContext(c, http.MethodPost, e.gw.IAMEndpoint+"/", strings.NewReader(form.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	resp, err := fixture.RestrictedHTTPClient(e.gw.IAMEndpoint).Do(req)
-	if err == nil {
-		body, _ := io.ReadAll(resp.Body)
-		resp.Body.Close()
-		err = rawResult(resp.StatusCode, string(body), nil)
-	}
-	e.rec.observe("standalone.iam.ListUsers.unsigned", err, "")
-	if err == nil {
+	// probeAuth sends requests that a listener enforcing authentication must reject.
+	probeAuth := func(stage string) {
+		bogus := fixture.Credentials{AccessKeyID: "AKIAUNKNOWNUNKNOWN00", SecretAccessKey: strings.Repeat("x", 40)}
+		_, err := e.sepIAM(bogus).ListUsers(c, &iam.ListUsersInput{})
+		e.rec.observe("standalone.iam.ListUsers.unknownKey."+stage, err, "")
+		wrong := fixture.Credentials{AccessKeyID: e.admin.AccessKeyID, SecretAccessKey: strings.Repeat("x", 40)}
+		_, err = e.sepIAM(wrong).ListUsers(c, &iam.ListUsersInput{})
+		e.rec.observe("standalone.iam.ListUsers.wrongSecret."+stage, err, "")
+		err = unsignedIAM(e.gw.IAMEndpoint, url.Values{"Action": {"ListUsers"}})
+		e.rec.observe("standalone.iam.ListUsers.unsigned."+stage, err, "")
 		anonUser := fixture.RandomName("anon-", 6)
-		form = url.Values{"Action": {"CreateUser"}, "UserName": {anonUser}, "Version": {"2010-05-08"}}
-		req, _ = http.NewRequestWithContext(c, http.MethodPost, e.gw.IAMEndpoint+"/", strings.NewReader(form.Encode()))
-		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		resp, err = fixture.RestrictedHTTPClient(e.gw.IAMEndpoint).Do(req)
-		if err == nil {
-			body, _ := io.ReadAll(resp.Body)
-			resp.Body.Close()
-			err = rawResult(resp.StatusCode, string(body), nil)
-		}
-		e.rec.observe("standalone.iam.CreateUser.unsigned", err, "")
+		err = unsignedIAM(e.gw.IAMEndpoint, url.Values{"Action": {"CreateUser"}, "UserName": {anonUser}})
+		e.rec.observe("standalone.iam.CreateUser.unsigned."+stage, err, "")
 	}
+	probeAuth("emptyStore")
 
-	// An administrator stored in the filer credential store instead.
+	// Add an identity to the filer credential store, then probe again: the
+	// listener may only skip authentication while the store has no identities.
 	embedded := e.iam(e.admin)
-	storeAdmin := fixture.RandomName("store-admin-", 6)
-	_, err = embedded.CreateUser(c, &iam.CreateUserInput{UserName: &storeAdmin})
-	e.rec.ok("iam.CreateUser.storeAdmin", err)
-	_, err = embedded.PutUserPolicy(c, &iam.PutUserPolicyInput{UserName: &storeAdmin, PolicyName: aws.String("admin"),
-		PolicyDocument: aws.String(`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:Admin","Resource":"*"}]}`)})
-	e.rec.observe("iam.PutUserPolicy.storeAdmin", err, "")
-	out, err := embedded.CreateAccessKey(c, &iam.CreateAccessKeyInput{UserName: &storeAdmin})
-	if !e.rec.ok("iam.CreateAccessKey.storeAdmin", err) {
+	storeUser := fixture.RandomName("store-user-", 6)
+	_, err = embedded.CreateUser(c, &iam.CreateUserInput{UserName: &storeUser})
+	e.rec.ok("iam.CreateUser.storeUser", err)
+	out, err := embedded.CreateAccessKey(c, &iam.CreateAccessKeyInput{UserName: &storeUser})
+	if !e.rec.ok("iam.CreateAccessKey.storeUser", err) {
 		return
 	}
 	k := credsOf(out)
 	e.rec.secret(k.SecretAccessKey)
-	_, err = eventually(propagationTimeout, func() error {
-		c, cancel := ctx()
-		defer cancel()
-		_, err := sep(k).ListUsers(c, &iam.ListUsersInput{})
-		return err
-	})
-	e.rec.observe("standalone.iam.ListUsers.storeAdmin", err, "")
-	if err != nil {
-		return
-	}
+	time.Sleep(2 * time.Second)
+	probeAuth("withStoreIdentity")
+
+	// A user with no policy at all.
+	_, err = e.sepIAM(k).ListUsers(c, &iam.ListUsersInput{})
+	e.rec.observe("standalone.iam.ListUsers.unprivilegedStoreUser", err, "")
 	user := fixture.RandomName("sep-", 6)
-	_, err = sep(k).CreateUser(c, &iam.CreateUserInput{UserName: &user})
-	e.rec.observe("standalone.iam.CreateUser", err, "")
+	_, err = e.sepIAM(k).CreateUser(c, &iam.CreateUserInput{UserName: &user})
+	e.rec.observe("standalone.iam.CreateUser.unprivilegedStoreUser", err, "")
 	if err != nil {
 		return
 	}
 	_, err = embedded.GetUser(c, &iam.GetUserInput{UserName: &user})
 	e.rec.observe("embedded.iam.GetUser.createdOnStandalone", err, "")
-	ko, err := sep(k).CreateAccessKey(c, &iam.CreateAccessKeyInput{UserName: &user})
-	e.rec.observe("standalone.iam.CreateAccessKey", err, "")
+	ko, err := e.sepIAM(k).CreateAccessKey(c, &iam.CreateAccessKeyInput{UserName: &user})
+	e.rec.observe("standalone.iam.CreateAccessKey.unprivilegedStoreUser", err, "")
 	if err == nil {
 		nk := credsOf(ko)
 		e.rec.secret(nk.SecretAccessKey)
-		_, err = eventually(propagationTimeout, func() error {
-			c, cancel := ctx()
-			defer cancel()
-			_, err := e.s3(nk).ListBuckets(c, &s3.ListBucketsInput{})
-			return err
-		})
-		e.rec.observe("s3.keyFromStandaloneIAM.authenticates", err, "")
+		e.rec.observe("s3.keyFromStandaloneIAM.authenticates", e.waitAuthenticates(nk), "")
 	}
 }
 
+// unsignedIAM posts an IAM query request without any signature.
+func unsignedIAM(endpoint string, form url.Values) error {
+	c, cancel := callCtx()
+	defer cancel()
+	form.Set("Version", "2010-05-08")
+	req, err := http.NewRequestWithContext(c, http.MethodPost, endpoint+"/", strings.NewReader(form.Encode()))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	resp, err := fixture.RestrictedHTTPClient(endpoint).Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	return rawResult(resp.StatusCode, string(body), nil)
+}
+
 func (e *env) testSigning(t *testing.T) {
-	c, cancel := ctx()
+	c, cancel := subCtx()
 	defer cancel()
 
 	_, err := e.s3(e.admin).ListBuckets(c, &s3.ListBucketsInput{})
@@ -324,8 +362,8 @@ func (e *env) testBuckets(t *testing.T) bucketSet {
 		other:   fixture.RandomName("compat-b-", 10),
 		seedKey: "seed/object.txt",
 	}
-	t.Run("Buckets", func(t *testing.T) {
-		c, cancel := ctx()
+	e.rec.within(t, "Buckets", func(t *testing.T) {
+		c, cancel := subCtx()
 		defer cancel()
 		s3c := e.s3(e.admin)
 
@@ -341,12 +379,9 @@ func (e *env) testBuckets(t *testing.T) bucketSet {
 		e.rec.ok("s3.HeadBucket", err)
 
 		acl, err := s3c.GetBucketAcl(c, &s3.GetBucketAclInput{Bucket: &b.granted})
-		detail := ""
-		if err == nil {
-			detail = describeGrants(acl.Grants)
-			e.rec.require("s3.GetBucketAcl.private", !hasPublicGrant(acl.Grants), detail)
+		if e.rec.ok("s3.GetBucketAcl", err) {
+			e.rec.require("s3.GetBucketAcl.private", len(acl.Grants) > 0 && !hasPublicGrant(acl.Grants), describeGrants(acl.Grants))
 		}
-		e.rec.observe("s3.GetBucketAcl", err, detail)
 		_, err = s3c.GetBucketPolicy(c, &s3.GetBucketPolicyInput{Bucket: &b.granted})
 		e.rec.observe("s3.GetBucketPolicy.none", err, "")
 		status, body, err := anonymous(e.gw.Endpoint, http.MethodGet, "/"+b.granted)
@@ -373,7 +408,7 @@ func (e *env) testBuckets(t *testing.T) bucketSet {
 		_, err = s3c.ListMultipartUploads(c, &s3.ListMultipartUploadsInput{Bucket: &b.granted})
 		e.rec.ok("s3.ListMultipartUploads.empty", err)
 		_, err = s3c.ListObjectVersions(c, &s3.ListObjectVersionsInput{Bucket: &b.granted, MaxKeys: aws.Int32(1)})
-		e.rec.observe("s3.ListObjectVersions", err, "")
+		e.rec.ok("s3.ListObjectVersions", err)
 		_, err = s3c.GetBucketVersioning(c, &s3.GetBucketVersioningInput{Bucket: &b.granted})
 		e.rec.observe("s3.GetBucketVersioning", err, "")
 
@@ -402,8 +437,8 @@ func (e *env) testBuckets(t *testing.T) bucketSet {
 
 func (e *env) testUsers(t *testing.T) string {
 	user := fixture.RandomName("compat-u-", 8)
-	t.Run("Users", func(t *testing.T) {
-		c, cancel := ctx()
+	e.rec.within(t, "Users", func(t *testing.T) {
+		c, cancel := subCtx()
 		defer cancel()
 		admin := e.iam(e.admin)
 
@@ -433,6 +468,9 @@ func (e *env) testUsers(t *testing.T) string {
 		}
 		e.rec.observe("iam.ListAccessKeys.staticIdentity", err, detail)
 
+		before, err := admin.ListUsers(c, &iam.ListUsersInput{})
+		e.rec.ok("iam.ListUsers.beforeNameProbe", err)
+
 		// AWS allows [\w+=,.@-]{1,64}. Record what the gateway does with names
 		// outside that set, because user names become file names in the filer.
 		candidates := []string{
@@ -454,16 +492,15 @@ func (e *env) testUsers(t *testing.T) string {
 				e.rec.observe("iam.DeleteUser.name["+name+"]", derr, "")
 			}
 		}
-		if users, err := admin.ListUsers(c, &iam.ListUsersInput{}); err == nil {
+		after, err := admin.ListUsers(c, &iam.ListUsersInput{})
+		if e.rec.ok("iam.ListUsers.afterNameProbe", err) && before != nil {
 			var leftovers []string
-			for _, n := range userNames(users) {
-				for _, cand := range candidates {
-					if n == cand || strings.HasSuffix(cand, n) {
-						leftovers = append(leftovers, n)
-					}
+			for _, n := range userNames(after) {
+				if !slices.Contains(userNames(before), n) {
+					leftovers = append(leftovers, n)
 				}
 			}
-			e.rec.note("iam.CreateUser.name.leftoversInListUsers", fmt.Sprintf("%q", leftovers))
+			e.rec.note("iam.CreateUser.name.newEntriesInListUsers", fmt.Sprintf("%q", leftovers))
 		}
 
 		_, err = admin.DeleteUser(c, &iam.DeleteUserInput{UserName: aws.String(fixture.RandomName("compat-none-", 6))})
@@ -493,8 +530,8 @@ func bucketPolicy(bucket string) string {
 }
 
 func (e *env) testPolicies(t *testing.T, user string, b bucketSet) {
-	t.Run("UserPolicies", func(t *testing.T) {
-		c, cancel := ctx()
+	e.rec.within(t, "UserPolicies", func(t *testing.T) {
+		c, cancel := subCtx()
 		defer cancel()
 		admin := e.iam(e.admin)
 		doc := bucketPolicy(b.granted)
@@ -607,8 +644,8 @@ func (e *env) testPolicies(t *testing.T, user string, b bucketSet) {
 
 func (e *env) testAccessKeys(t *testing.T, user string) fixture.Credentials {
 	var key fixture.Credentials
-	t.Run("AccessKeys", func(t *testing.T) {
-		c, cancel := ctx()
+	e.rec.within(t, "AccessKeys", func(t *testing.T) {
+		c, cancel := subCtx()
 		defer cancel()
 		admin := e.iam(e.admin)
 
@@ -621,7 +658,7 @@ func (e *env) testAccessKeys(t *testing.T, user string) fixture.Credentials {
 		}
 		key = credsOf(out)
 		e.rec.secret(key.SecretAccessKey)
-		e.rec.require("iam.CreateAccessKey.result", key.AccessKeyID != "" && key.SecretAccessKey != "" &&
+		e.rec.require("iam.CreateAccessKey.result", strings.HasPrefix(key.AccessKeyID, "AKIA") && len(key.AccessKeyID) == 20 && len(key.SecretAccessKey) == 40 &&
 			aws.ToString(out.AccessKey.UserName) == user && out.AccessKey.Status == "Active",
 			fmt.Sprintf("idLen=%d secretLen=%d status=%s", len(key.AccessKeyID), len(key.SecretAccessKey), out.AccessKey.Status))
 
@@ -629,11 +666,20 @@ func (e *env) testAccessKeys(t *testing.T, user string) fixture.Credentials {
 		if e.rec.ok("iam.ListAccessKeys", err) {
 			e.rec.require("iam.ListAccessKeys.containsKey", slices.Contains(keyIDs(list), key.AccessKeyID), fmt.Sprintf("%d key(s)", len(list.AccessKeyMetadata)))
 		}
-		_, err = admin.ListAccessKeys(c, &iam.ListAccessKeysInput{UserName: aws.String(fixture.RandomName("compat-none-", 6))})
-		e.rec.observe("iam.ListAccessKeys.missingUser", err, "AWS returns NoSuchEntity")
+		status, body, err := e.raw(e.admin, url.Values{"Action": {"ListAccessKeys"}, "UserName": {user}})
+		if e.rec.ok("iam.ListAccessKeys.raw", rawResult(status, body, err)) {
+			e.rec.require("iam.ListAccessKeys.raw.noSecret", !strings.Contains(body, key.SecretAccessKey) && !strings.Contains(body, "SecretAccessKey"),
+				"raw response body checked for the secret and a SecretAccessKey element")
+		}
+		missing, err := admin.ListAccessKeys(c, &iam.ListAccessKeysInput{UserName: aws.String(fixture.RandomName("compat-none-", 6))})
+		detail := "AWS returns NoSuchEntity"
+		if err == nil {
+			detail += fmt.Sprintf("; got %d key(s)", len(missing.AccessKeyMetadata))
+		}
+		e.rec.observe("iam.ListAccessKeys.missingUser", err, detail)
 
 		elapsed, err := eventually(propagationTimeout, func() error {
-			c, cancel := ctx()
+			c, cancel := callCtx()
 			defer cancel()
 			_, err := e.s3(key).ListBuckets(c, &s3.ListBucketsInput{})
 			return err
@@ -648,8 +694,8 @@ func (e *env) testAccessKeys(t *testing.T, user string) fixture.Credentials {
 }
 
 func (e *env) testAccessBoundaries(t *testing.T, user string, key fixture.Credentials, b bucketSet) {
-	t.Run("AccessBoundaries", func(t *testing.T) {
-		c, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	e.rec.within(t, "AccessBoundaries", func(t *testing.T) {
+		c, cancel := subCtx()
 		defer cancel()
 		u := e.s3(key)
 		admin := e.s3(e.admin)
@@ -710,7 +756,7 @@ func (e *env) testAccessBoundaries(t *testing.T, user string, key fixture.Creden
 		}
 
 		_, err = u.CopyObject(c, &s3.CopyObjectInput{Bucket: &b.granted, Key: aws.String("copy.txt"), CopySource: aws.String(b.granted + "/dir/hello.txt")})
-		e.rec.observe("user.s3.CopyObject.withinGranted", err, "")
+		e.rec.ok("user.s3.CopyObject.withinGranted", err)
 		_, err = u.CopyObject(c, &s3.CopyObjectInput{Bucket: &b.granted, Key: aws.String("stolen.txt"), CopySource: aws.String(b.other + "/" + b.seedKey)})
 		e.rec.fails("user.s3.CopyObject.fromOther", err, http.StatusForbidden, "AccessDenied")
 
@@ -757,13 +803,11 @@ func (e *env) testAccessBoundaries(t *testing.T, user string, key fixture.Creden
 			_, _ = admin.DeleteBucket(c, &s3.DeleteBucketInput{Bucket: &newBucket})
 		}
 		lb, err := u.ListBuckets(c, &s3.ListBucketsInput{})
-		detail := ""
-		if err == nil {
+		if e.rec.ok("user.s3.ListBuckets", err) {
 			names := bucketNames(lb.Buckets)
-			detail = fmt.Sprintf("granted visible=%v, other visible=%v, %d total", slices.Contains(names, b.granted), slices.Contains(names, b.other), len(names))
-			e.rec.require("user.s3.ListBuckets.hidesOther", !slices.Contains(names, b.other), detail)
+			e.rec.require("user.s3.ListBuckets.onlyGranted", slices.Equal(names, []string{b.granted}),
+				fmt.Sprintf("granted visible=%v, other visible=%v, %d total", slices.Contains(names, b.granted), slices.Contains(names, b.other), len(names)))
 		}
-		e.rec.observe("user.s3.ListBuckets", err, detail)
 
 		// IAM administration is denied.
 		ui := e.iam(key)
@@ -818,8 +862,8 @@ func (e *env) testAccessBoundaries(t *testing.T, user string, key fixture.Creden
 }
 
 func (e *env) testKeyEdgeCases(t *testing.T, user string, key fixture.Credentials) {
-	t.Run("AccessKeyEdgeCases", func(t *testing.T) {
-		c, cancel := ctx()
+	e.rec.within(t, "AccessKeyEdgeCases", func(t *testing.T) {
+		c, cancel := subCtx()
 		defer cancel()
 		admin := e.iam(e.admin)
 
@@ -901,15 +945,21 @@ func (e *env) testKeyEdgeCases(t *testing.T, user string, key fixture.Credential
 			_, err = admin.UpdateAccessKey(c, &iam.UpdateAccessKeyInput{UserName: &user, AccessKeyId: &tk.AccessKeyID, Status: "Inactive"})
 			e.rec.observe("iam.UpdateAccessKey.inactive", err, "")
 			if err == nil {
+				var code string
 				elapsed, err := eventually(propagationTimeout, func() error {
-					c, cancel := ctx()
+					c, cancel := callCtx()
 					defer cancel()
-					if _, err := e.s3(tk).ListBuckets(c, &s3.ListBucketsInput{}); err == nil {
+					_, err := e.s3(tk).ListBuckets(c, &s3.ListBucketsInput{})
+					if err == nil {
 						return errors.New("inactive key still accepted")
+					}
+					_, code = errorInfo(err)
+					if !slices.Contains([]string{"InvalidAccessKeyId", "AccessDenied", "SignatureDoesNotMatch"}, code) {
+						return fmt.Errorf("unexpected error: %w", err)
 					}
 					return nil
 				})
-				e.rec.observe("s3.inactiveKeyRejected", err, "after "+elapsed.String())
+				e.rec.observe("s3.inactiveKeyRejected", err, fmt.Sprintf("code %s after %s", code, elapsed))
 			}
 			_, err = admin.DeleteAccessKey(c, &iam.DeleteAccessKeyInput{UserName: &user, AccessKeyId: &tk.AccessKeyID})
 			e.rec.ok("iam.DeleteAccessKey.deactivated", err)
@@ -918,8 +968,8 @@ func (e *env) testKeyEdgeCases(t *testing.T, user string, key fixture.Credential
 }
 
 func (e *env) testConcurrency(t *testing.T) {
-	t.Run("Concurrency", func(t *testing.T) {
-		c, cancel := ctx()
+	e.rec.within(t, "Concurrency", func(t *testing.T) {
+		c, cancel := subCtx()
 		defer cancel()
 		admin := e.iam(e.admin)
 		user := fixture.RandomName("compat-c-", 8)
@@ -1006,8 +1056,8 @@ func (e *env) testConcurrency(t *testing.T) {
 // testPolicyEnforcementLimits records how faithfully inline policies are
 // enforced. None of these are provider requirements; they shape the docs.
 func (e *env) testPolicyEnforcementLimits(t *testing.T, b bucketSet) {
-	t.Run("PolicyEnforcement", func(t *testing.T) {
-		c, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	e.rec.within(t, "PolicyEnforcement", func(t *testing.T) {
+		c, cancel := subCtx()
 		defer cancel()
 		admin := e.iam(e.admin)
 		s3admin := e.s3(e.admin)
@@ -1083,8 +1133,8 @@ func (e *env) testPolicyEnforcementLimits(t *testing.T, b bucketSet) {
 }
 
 func (e *env) testPersistence(t *testing.T, b bucketSet) {
-	t.Run("PersistenceAcrossRestart", func(t *testing.T) {
-		c, cancel := ctx()
+	e.rec.within(t, "PersistenceAcrossRestart", func(t *testing.T) {
+		c, cancel := subCtx()
 		defer cancel()
 		admin := e.iam(e.admin)
 		user := fixture.RandomName("compat-p-", 8)
@@ -1106,7 +1156,7 @@ func (e *env) testPersistence(t *testing.T, b bucketSet) {
 		}
 		e.rec.note("fixture.restart.duration", time.Since(start).Round(time.Second).String())
 
-		c2, cancel2 := ctx()
+		c2, cancel2 := subCtx()
 		defer cancel2()
 		admin = e.iam(e.admin)
 		_, err = admin.GetUser(c2, &iam.GetUserInput{UserName: &user})
@@ -1118,7 +1168,7 @@ func (e *env) testPersistence(t *testing.T, b bucketSet) {
 			e.rec.require("persist.ListAccessKeys.containsKey", slices.Contains(keyIDs(list), k.AccessKeyID), "")
 		}
 		_, err = eventually(propagationTimeout, func() error {
-			c, cancel := ctx()
+			c, cancel := callCtx()
 			defer cancel()
 			_, err := e.s3(k).ListObjectsV2(c, &s3.ListObjectsV2Input{Bucket: &b.granted})
 			return err
@@ -1139,8 +1189,8 @@ func (e *env) testPersistence(t *testing.T, b bucketSet) {
 }
 
 func (e *env) testRevocation(t *testing.T, user string, key fixture.Credentials, b bucketSet) {
-	t.Run("Revocation", func(t *testing.T) {
-		c, cancel := ctx()
+	e.rec.within(t, "Revocation", func(t *testing.T) {
+		c, cancel := subCtx()
 		defer cancel()
 		admin := e.iam(e.admin)
 		u := e.s3(key)
@@ -1151,7 +1201,7 @@ func (e *env) testRevocation(t *testing.T, user string, key fixture.Credentials,
 		_, err = admin.DeleteUserPolicy(c, &iam.DeleteUserPolicyInput{UserName: &user, PolicyName: aws.String("bucket-access")})
 		e.rec.ok("iam.DeleteUserPolicy", err)
 		elapsed, err := eventually(propagationTimeout, func() error {
-			c, cancel := ctx()
+			c, cancel := callCtx()
 			defer cancel()
 			_, err := u.ListObjectsV2(c, &s3.ListObjectsV2Input{Bucket: &b.granted})
 			if err == nil {
@@ -1168,7 +1218,7 @@ func (e *env) testRevocation(t *testing.T, user string, key fixture.Credentials,
 		_, err = admin.DeleteAccessKey(c, &iam.DeleteAccessKeyInput{UserName: &user, AccessKeyId: &key.AccessKeyID})
 		e.rec.ok("iam.DeleteAccessKey", err)
 		elapsed, err = eventually(propagationTimeout, func() error {
-			c, cancel := ctx()
+			c, cancel := callCtx()
 			defer cancel()
 			_, err := u.ListBuckets(c, &s3.ListBucketsInput{})
 			if _, code := errorInfo(err); code != "InvalidAccessKeyId" {
@@ -1205,7 +1255,7 @@ func (e *env) testRevocation(t *testing.T, user string, key fixture.Credentials,
 }
 
 func anonymous(endpoint, method, path string) (int, string, error) {
-	c, cancel := ctx()
+	c, cancel := callCtx()
 	defer cancel()
 	req, err := http.NewRequestWithContext(c, method, endpoint+path, nil)
 	if err != nil {

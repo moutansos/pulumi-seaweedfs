@@ -39,15 +39,21 @@ are created.
 
 ## Unsupported configurations
 
-- **The separate IAM listener (`weed server -iam`, `weed filer -iam`, `weed iam`, port 8111).**
-  It does not read the identities from `-s3.config`. In the tested configuration, it
-  accepted **unsigned** requests and created users for them. Do not expose it. The
+- **The separate IAM listener (`weed server -iam`, port 8111).** It does not load
+  the identities from `-s3.config`, and it skips authentication entirely while its own
+  credential store has no identities. In the tested configuration it accepted
+  **unsigned** requests and created users for them. See the
+  [compatibility results](compatibility.md#unsupported-separate-iam-listener) for
+  behavior after a store identity exists. `weed filer -iam` and `weed iam` were not
+  tested. Upstream has deprecated `weed iam`. Do not expose any of them. The
   provider's planned `iamEndpoint` option is for listeners that enforce authentication.
   The provider design includes a preflight check that refuses any endpoint accepting a
   request with an invalid signature.
-- Exposed filer, master, or volume server ports. The filer logs a warning that its IAM
-  gRPC service is unauthenticated unless `jwt.filer_signing.key` is set in
-  `security.toml`. Publish only the S3 port to clients.
+- A filer gRPC port that untrusted clients can reach. Filer RPCs can read and write the
+  IAM store under `/etc/iam`. Setting `jwt.filer_signing.key` in `security.toml` gates
+  only the filer's IAM gRPC service, not those RPCs. Keep the filer, master, and volume
+  server ports unreachable from clients, or protect them with `[grpc.filer]` mutual TLS
+  (and the matching sections for the other servers). Publish only the S3 port to clients.
 - `-s3.allowDeleteBucketNotEmpty=true`.
 
 ## Bootstrap identity
@@ -75,10 +81,12 @@ permissions that only the SeaweedFS process user can read.
 
 ### Required permissions
 
-The provider needs the `Admin` action. The gateway grants IAM management to admin
-identities only. An inline policy cannot grant `iam:*` actions: the gateway rejects
-policies that contain only non-S3 actions. No smaller permission set has been verified
-yet.
+The provider needs an identity with gateway administration. The tested setup gives the
+static identity the `Admin` action. Inline policies cannot name `iam:*` actions: the
+gateway rejects policies that contain only non-S3 actions. However, an inline policy
+that allows `s3:*` on `*` does confer gateway administration, including IAM. See
+deviation 7 in the [compatibility results](compatibility.md). No smaller permission set
+has been verified yet.
 
 The provider is not implemented yet. This table lists the calls the design depends on.
 The compatibility suite exercises each of them.
@@ -108,8 +116,10 @@ This has not been tested.
 
 ## Example: single-node development gateway
 
-This is the shape the compatibility fixture runs. It publishes only the S3 port, and only
-on loopback:
+This is the shape the compatibility fixture runs, with its `s3.json` bind-mounted instead
+of copied in. The fixture also passes `-master.volumeSizeLimitMB=64 -volume.max=16` to keep
+its disposable volumes small. The command publishes only the S3 port, and only on
+loopback:
 
 ```sh
 docker run --detach \

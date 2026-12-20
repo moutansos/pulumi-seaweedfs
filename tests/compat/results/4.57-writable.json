@@ -17,7 +17,7 @@
     "-webdav=false",
     "-s3.iam.readOnly=false"
   ],
-  "startedAt": "2026-12-20T23:17:38Z",
+  "startedAt": "2026-12-20T23:45:37Z",
   "observations": [
     {
       "check": "server.version",
@@ -151,16 +151,16 @@
       "pass": true
     },
     {
-      "check": "s3.GetBucketAcl.private",
+      "check": "s3.GetBucketAcl",
       "required": true,
-      "expected": "condition holds",
+      "expected": "success",
       "outcome": "ok",
-      "detail": "id:fixture-admin=FULL_CONTROL",
       "pass": true
     },
     {
-      "check": "s3.GetBucketAcl",
-      "required": false,
+      "check": "s3.GetBucketAcl.private",
+      "required": true,
+      "expected": "condition holds",
       "outcome": "ok",
       "detail": "id:fixture-admin=FULL_CONTROL",
       "pass": true
@@ -185,20 +185,20 @@
       "pass": true
     },
     {
-      "check": "s3.CreateBucket.name[compat.dotted.yboi21]",
+      "check": "s3.CreateBucket.name[compat.dotted.l0qk07]",
       "required": false,
       "outcome": "ok",
       "pass": true
     },
     {
-      "check": "s3.DeleteBucket.name[compat.dotted.yboi21]",
+      "check": "s3.DeleteBucket.name[compat.dotted.l0qk07]",
       "required": true,
       "expected": "success",
       "outcome": "ok",
       "pass": true
     },
     {
-      "check": "s3.CreateBucket.name[Upper-k04bq2]",
+      "check": "s3.CreateBucket.name[Upper-8fwdjg]",
       "required": false,
       "outcome": "error",
       "httpStatus": 400,
@@ -225,7 +225,7 @@
       "pass": true
     },
     {
-      "check": "s3.CreateBucket.name[under_98jox3]",
+      "check": "s3.CreateBucket.name[under_porohh]",
       "required": false,
       "outcome": "error",
       "httpStatus": 400,
@@ -273,7 +273,8 @@
     },
     {
       "check": "s3.ListObjectVersions",
-      "required": false,
+      "required": true,
+      "expected": "success",
       "outcome": "ok",
       "pass": true
     },
@@ -321,7 +322,7 @@
       "outcome": "error",
       "httpStatus": 404,
       "errorCode": "NoSuchEntity",
-      "detail": "the user with name compat-u-0gd9xjsp cannot be found.",
+      "detail": "the user with name compat-u-8z9b9mil cannot be found.",
       "pass": true
     },
     {
@@ -336,7 +337,7 @@
       "required": true,
       "expected": "condition holds",
       "outcome": "ok",
-      "detail": "arn:aws:iam::000000000000:user/compat-u-0gd9xjsp",
+      "detail": "arn:aws:iam::000000000000:user/compat-u-8z9b9mil",
       "pass": true
     },
     {
@@ -346,7 +347,7 @@
       "outcome": "error",
       "httpStatus": 409,
       "errorCode": "EntityAlreadyExists",
-      "detail": "user compat-u-0gd9xjsp already exists",
+      "detail": "user compat-u-8z9b9mil already exists",
       "pass": true
     },
     {
@@ -391,19 +392,26 @@
       "pass": true
     },
     {
-      "check": "iam.CreateUser.name[aws+chars=,.@-_iijk]",
+      "check": "iam.ListUsers.beforeNameProbe",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateUser.name[aws+chars=,.@-_xu4t]",
       "required": false,
       "outcome": "ok",
       "pass": true
     },
     {
-      "check": "iam.GetUser.name[aws+chars=,.@-_iijk]",
+      "check": "iam.GetUser.name[aws+chars=,.@-_xu4t]",
       "required": false,
       "outcome": "ok",
       "pass": true
     },
     {
-      "check": "iam.DeleteUser.name[aws+chars=,.@-_iijk]",
+      "check": "iam.DeleteUser.name[aws+chars=,.@-_xu4t]",
       "required": false,
       "outcome": "ok",
       "pass": true
@@ -445,31 +453,31 @@
       "pass": true
     },
     {
-      "check": "iam.CreateUser.name[slash/mqnz]",
+      "check": "iam.CreateUser.name[slash/lqp5]",
       "required": false,
       "outcome": "ok",
       "pass": true
     },
     {
-      "check": "iam.GetUser.name[slash/mqnz]",
+      "check": "iam.GetUser.name[slash/lqp5]",
       "required": false,
       "outcome": "error",
       "httpStatus": 404,
       "errorCode": "NoSuchEntity",
-      "detail": "the user with name slash/mqnz cannot be found.",
+      "detail": "the user with name slash/lqp5 cannot be found.",
       "pass": true
     },
     {
-      "check": "iam.DeleteUser.name[slash/mqnz]",
+      "check": "iam.DeleteUser.name[slash/lqp5]",
       "required": false,
       "outcome": "error",
       "httpStatus": 404,
       "errorCode": "NoSuchEntity",
-      "detail": "the user with name slash/mqnz cannot be found.",
+      "detail": "the user with name slash/lqp5 cannot be found.",
       "pass": true
     },
     {
-      "check": "iam.CreateUser.name[dotdot/../7qyq]",
+      "check": "iam.CreateUser.name[dotdot/../ckpv]",
       "required": false,
       "outcome": "error",
       "httpStatus": 500,
@@ -478,43 +486,50 @@
       "pass": true
     },
     {
-      "check": "iam.CreateUser.name[space 66hl]",
+      "check": "iam.CreateUser.name[space hc20]",
       "required": false,
       "outcome": "ok",
       "pass": true
     },
     {
-      "check": "iam.GetUser.name[space 66hl]",
+      "check": "iam.GetUser.name[space hc20]",
       "required": false,
       "outcome": "ok",
       "pass": true
     },
     {
-      "check": "iam.DeleteUser.name[space 66hl]",
+      "check": "iam.DeleteUser.name[space hc20]",
       "required": false,
       "outcome": "ok",
       "pass": true
     },
     {
-      "check": "iam.CreateUser.name[unicode-é-pb6f]",
+      "check": "iam.CreateUser.name[unicode-é-cowc]",
       "required": false,
       "outcome": "ok",
       "pass": true
     },
     {
-      "check": "iam.GetUser.name[unicode-é-pb6f]",
+      "check": "iam.GetUser.name[unicode-é-cowc]",
       "required": false,
       "outcome": "ok",
       "pass": true
     },
     {
-      "check": "iam.DeleteUser.name[unicode-é-pb6f]",
+      "check": "iam.DeleteUser.name[unicode-é-cowc]",
       "required": false,
       "outcome": "ok",
       "pass": true
     },
     {
-      "check": "iam.CreateUser.name.leftoversInListUsers",
+      "check": "iam.ListUsers.afterNameProbe",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateUser.name.newEntriesInListUsers",
       "required": false,
       "outcome": "noted",
       "detail": "[]",
@@ -527,7 +542,7 @@
       "outcome": "error",
       "httpStatus": 404,
       "errorCode": "NoSuchEntity",
-      "detail": "the user with name compat-none-h2cwp6 cannot be found.",
+      "detail": "the user with name compat-none-z3fm3v cannot be found.",
       "pass": true
     },
     {
@@ -537,7 +552,7 @@
       "outcome": "error",
       "httpStatus": 404,
       "errorCode": "NoSuchEntity",
-      "detail": "the user with name compat-none-7ood74 cannot be found",
+      "detail": "the user with name compat-none-fbvcd8 cannot be found",
       "pass": true
     },
     {
@@ -640,7 +655,7 @@
       "check": "iam.GetUserPolicy.returned",
       "required": false,
       "outcome": "noted",
-      "detail": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"ListBucket\",\"Effect\":\"Allow\",\"Action\":[\"s3:ListBucket\",\"s3:ListBucketMultipartUploads\"],\"Resource\":\"arn:aws:s3:::compat-a-sjpucqyx4m\"},{\"Sid\":\"Objects\",\"Effect\":\"Allow\",\"Action\":[\"s3:GetObject\",\"s3:PutObject\",\"s3:DeleteObject\",\"s3:AbortMultipartUpload\",\"s3:ListMultipartUploadParts\"],\"Resource\":\"arn:aws:s3:::compat-a-sjpucqyx4m/*\"}]}",
+      "detail": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"ListBucket\",\"Effect\":\"Allow\",\"Action\":[\"s3:ListBucket\",\"s3:ListBucketMultipartUploads\"],\"Resource\":\"arn:aws:s3:::compat-a-037ms0q9wj\"},{\"Sid\":\"Objects\",\"Effect\":\"Allow\",\"Action\":[\"s3:GetObject\",\"s3:PutObject\",\"s3:DeleteObject\",\"s3:AbortMultipartUpload\",\"s...",
       "pass": true
     },
     {
@@ -675,14 +690,14 @@
       "check": "iam.GetUserPolicy.shape.returned",
       "required": false,
       "outcome": "noted",
-      "detail": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"s3:ListBucket\",\"Resource\":\"arn:aws:s3:::compat-a-sjpucqyx4m\"}]}",
+      "detail": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"s3:ListBucket\",\"Resource\":\"arn:aws:s3:::compat-a-037ms0q9wj\"}]}",
       "pass": true
     },
     {
       "check": "iam.GetUserPolicy.shape.exactAfterKeyOrder",
       "required": false,
       "outcome": "noted",
-      "detail": "false sent {\"Statement\":[{\"Action\":\"s3:ListBucket\",\"Effect\":\"Allow\",\"Resource\":[\"arn:aws:s3:::compat-a-sjpucqyx4m\"]}],\"Version\":\"2012-10-17\"}, got {\"Statement\":[{\"Action\":\"s3:ListBucket\",\"Effect\":\"Allow\",\"Resource\":\"arn:aws:s3:::compat-a-sjpucqyx4m\"}],\"Version\":\"2012-10-17\"}",
+      "detail": "false sent {\"Statement\":[{\"Action\":\"s3:ListBucket\",\"Effect\":\"Allow\",\"Resource\":[\"arn:aws:s3:::compat-a-037ms0q9wj\"]}],\"Version\":\"2012-10-17\"}, got {\"Statement\":[{\"Action\":\"s3:ListBucket\",\"Effect\":\"Allow\",\"Resource\":\"arn:aws:s3:::compat-a-037ms0q9wj\"}],\"Version\":\"2012-10-17\"}",
       "pass": true
     },
     {
@@ -725,7 +740,7 @@
       "required": true,
       "expected": "condition holds",
       "outcome": "ok",
-      "detail": "shape,bucket-access,condition",
+      "detail": "bucket-access,condition,shape",
       "pass": true
     },
     {
@@ -766,7 +781,7 @@
       "outcome": "error",
       "httpStatus": 404,
       "errorCode": "NoSuchEntity",
-      "detail": "the user with name compat-none-ze1a5y cannot be found.",
+      "detail": "the user with name compat-none-hv821m cannot be found.",
       "pass": true
     },
     {
@@ -775,7 +790,7 @@
       "outcome": "error",
       "httpStatus": 404,
       "errorCode": "NoSuchEntity",
-      "detail": "AWS returns NoSuchEntity; the user with name compat-none-ijke99 cannot be found.",
+      "detail": "AWS returns NoSuchEntity; the user with name compat-none-hmu9bc cannot be found.",
       "pass": true
     },
     {
@@ -858,7 +873,7 @@
       "outcome": "error",
       "httpStatus": 404,
       "errorCode": "NoSuchEntity",
-      "detail": "the user with name compat-none-rrrz8c cannot be found.",
+      "detail": "the user with name compat-none-izloee cannot be found.",
       "pass": true
     },
     {
@@ -892,10 +907,25 @@
       "pass": true
     },
     {
+      "check": "iam.ListAccessKeys.raw",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.ListAccessKeys.raw.noSecret",
+      "required": true,
+      "expected": "condition holds",
+      "outcome": "ok",
+      "detail": "raw response body checked for the secret and a SecretAccessKey element",
+      "pass": true
+    },
+    {
       "check": "iam.ListAccessKeys.missingUser",
       "required": false,
       "outcome": "ok",
-      "detail": "AWS returns NoSuchEntity",
+      "detail": "AWS returns NoSuchEntity; got 0 key(s)",
       "pass": true
     },
     {
@@ -919,7 +949,7 @@
       "outcome": "error",
       "httpStatus": 409,
       "errorCode": "DeleteConflict",
-      "detail": "cannot delete user compat-u-0gd9xjsp: user has 1 access key(s). Delete access keys first",
+      "detail": "cannot delete user compat-u-8z9b9mil: user has 1 access key(s). Delete access keys first",
       "pass": true
     },
     {
@@ -1045,7 +1075,8 @@
     },
     {
       "check": "user.s3.CopyObject.withinGranted",
-      "required": false,
+      "required": true,
+      "expected": "success",
       "outcome": "ok",
       "pass": true
     },
@@ -1185,16 +1216,16 @@
       "pass": true
     },
     {
-      "check": "user.s3.ListBuckets.hidesOther",
+      "check": "user.s3.ListBuckets",
       "required": true,
-      "expected": "condition holds",
+      "expected": "success",
       "outcome": "ok",
-      "detail": "granted visible=true, other visible=false, 1 total",
       "pass": true
     },
     {
-      "check": "user.s3.ListBuckets",
-      "required": false,
+      "check": "user.s3.ListBuckets.onlyGranted",
+      "required": true,
+      "expected": "condition holds",
       "outcome": "ok",
       "detail": "granted visible=true, other visible=false, 1 total",
       "pass": true
@@ -1551,7 +1582,7 @@
       "check": "s3.inactiveKeyRejected",
       "required": false,
       "outcome": "ok",
-      "detail": "after 0s",
+      "detail": "code InvalidAccessKeyId after 0s",
       "pass": true
     },
     {
@@ -2578,7 +2609,7 @@
       "outcome": "error",
       "httpStatus": 404,
       "errorCode": "NoSuchEntity",
-      "detail": "the user with name compat-u-0gd9xjsp cannot be found.",
+      "detail": "the user with name compat-u-8z9b9mil cannot be found.",
       "pass": true
     },
     {
@@ -2588,7 +2619,7 @@
       "outcome": "error",
       "httpStatus": 404,
       "errorCode": "NoSuchEntity",
-      "detail": "the user with name compat-u-0gd9xjsp cannot be found.",
+      "detail": "the user with name compat-u-8z9b9mil cannot be found.",
       "pass": true
     },
     {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -24,7 +25,7 @@ const DefaultRegion = "us-east-1"
 
 // ErrEgressBlocked is returned when a test client tries to reach anything other
 // than the fixture endpoint.
-var ErrEgressBlocked = fmt.Errorf("fixture: egress blocked")
+var ErrEgressBlocked = errors.New("fixture: egress blocked")
 
 // RestrictedHTTPClient returns an HTTP client that can only connect to the
 // host and port of endpoint. It ignores proxy environment variables and does

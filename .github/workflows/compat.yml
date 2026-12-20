@@ -9,34 +9,57 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: compat-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  releases:
+    name: pinned releases
+    runs-on: ubuntu-latest
+    outputs:
+      releases: ${{ steps.list.outputs.releases }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: list
+        run: |
+          releases="$(awk '!/^#/ && NF == 2 { print $1 }' tests/fixture/images.txt | jq -R . | jq -cs .)"
+          echo "releases=$releases" >> "$GITHUB_OUTPUT"
+
   compat:
     name: compat (${{ matrix.release }})
+    needs: releases
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - release: "4.58"
-            image: chrislusf/seaweedfs:4.58@sha256:f26673b1a6c7545d8b68f70513ebe07b71d2c5d1173357039e5b679bcb5ea168
-          - release: "4.57"
-            image: chrislusf/seaweedfs:4.57@sha256:ac75168c58bd25cb9a01ae7e41647373c53a20894ed5696f3aa2d17f12a29e6f
+        release: ${{ fromJSON(needs.releases.outputs.releases) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: tests/go.mod
           cache-dependency-path: tests/go.sum
       - run: make lint
-      - run: make compat SEAWEEDFS_IMAGE=${{ matrix.image }} COMPAT_REPORT_DIR=${{ runner.temp }}/compat-results
+      - run: make test-unit
+      - name: Pull pinned image
+        run: make pull RELEASE=${{ matrix.release }}
+      - name: Compatibility suite
+        run: make compat RELEASE=${{ matrix.release }} COMPAT_REPORT_DIR=${{ runner.temp }}/compat-results
+      - name: Compare with committed results
+        if: always()
+        continue-on-error: true
+        run: make compat-diff NEW_RESULTS=${{ runner.temp }}/compat-results
       - if: always()
         run: make fixture-clean
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: compat-results-${{ matrix.release }}
           path: ${{ runner.temp }}/compat-results
-          if-no-files-found: ignore
+          if-no-files-found: error

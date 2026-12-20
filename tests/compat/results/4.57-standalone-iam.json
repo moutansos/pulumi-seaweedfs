@@ -19,7 +19,7 @@
     "-iam",
     "-iam.port=8111"
   ],
-  "startedAt": "2026-12-20T23:17:38Z",
+  "startedAt": "2026-12-20T23:45:37Z",
   "observations": [
     {
       "check": "server.version",
@@ -36,60 +36,75 @@
       "pass": true
     },
     {
-      "check": "standalone.iam.ListUsers.unknownKey",
+      "check": "standalone.iam.ListUsers.unknownKey.emptyStore",
       "required": false,
       "outcome": "ok",
       "pass": true
     },
     {
-      "check": "standalone.iam.ListUsers.wrongSecret",
+      "check": "standalone.iam.ListUsers.wrongSecret.emptyStore",
       "required": false,
       "outcome": "ok",
       "pass": true
     },
     {
-      "check": "standalone.iam.ListUsers.unsigned",
+      "check": "standalone.iam.ListUsers.unsigned.emptyStore",
       "required": false,
       "outcome": "ok",
       "pass": true
     },
     {
-      "check": "standalone.iam.CreateUser.unsigned",
+      "check": "standalone.iam.CreateUser.unsigned.emptyStore",
       "required": false,
       "outcome": "ok",
       "pass": true
     },
     {
-      "check": "iam.CreateUser.storeAdmin",
+      "check": "iam.CreateUser.storeUser",
       "required": true,
       "expected": "success",
       "outcome": "ok",
       "pass": true
     },
     {
-      "check": "iam.PutUserPolicy.storeAdmin",
-      "required": false,
-      "outcome": "error",
-      "httpStatus": 400,
-      "errorCode": "MalformedPolicyDocument",
-      "detail": "not a valid action: 'Admin'",
-      "pass": true
-    },
-    {
-      "check": "iam.CreateAccessKey.storeAdmin",
+      "check": "iam.CreateAccessKey.storeUser",
       "required": true,
       "expected": "success",
       "outcome": "ok",
       "pass": true
     },
     {
-      "check": "standalone.iam.ListUsers.storeAdmin",
+      "check": "standalone.iam.ListUsers.unknownKey.withStoreIdentity",
       "required": false,
       "outcome": "ok",
       "pass": true
     },
     {
-      "check": "standalone.iam.CreateUser",
+      "check": "standalone.iam.ListUsers.wrongSecret.withStoreIdentity",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "standalone.iam.ListUsers.unsigned.withStoreIdentity",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "standalone.iam.CreateUser.unsigned.withStoreIdentity",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "standalone.iam.ListUsers.unprivilegedStoreUser",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "standalone.iam.CreateUser.unprivilegedStoreUser",
       "required": false,
       "outcome": "ok",
       "pass": true
@@ -101,7 +116,7 @@
       "pass": true
     },
     {
-      "check": "standalone.iam.CreateAccessKey",
+      "check": "standalone.iam.CreateAccessKey.unprivilegedStoreUser",
       "required": false,
       "outcome": "ok",
       "pass": true

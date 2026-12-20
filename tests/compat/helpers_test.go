@@ -111,8 +111,8 @@ func semanticallyEqual(a, b string) (bool, string) {
 }
 
 // equivalentPolicies additionally treats a scalar and a one-element array as
-// equal for Action, NotAction, Resource, NotResource and Statement, and
-// ignores the order of actions and resources. This is the normalization the
+// equal for Action, NotAction, Resource, NotResource and Statement. Array order
+// is significant: the gateway preserves it. This is the normalization the
 // provider must apply before diffing a desired policy against a read one.
 func equivalentPolicies(a, b string) (bool, string) {
 	na, err := normalizePolicy(a)
@@ -145,11 +145,8 @@ func normalizePolicy(doc string) (string, error) {
 			continue
 		}
 		for _, k := range []string{"Action", "NotAction", "Resource", "NotResource"} {
-			switch x := m[k].(type) {
-			case string:
+			if x, ok := m[k].(string); ok {
 				m[k] = []any{x}
-			case []any:
-				slices.SortFunc(x, func(a, b any) int { return strings.Compare(fmt.Sprint(a), fmt.Sprint(b)) })
 			}
 		}
 	}

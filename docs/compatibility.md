@@ -13,7 +13,7 @@ assume are described in [gateway-setup.md](gateway-setup.md).
 | Run date | 2026-12-20 |
 | Primary release | `chrislusf/seaweedfs:4.58@sha256:f26673b1a6c7545d8b68f70513ebe07b71d2c5d1173357039e5b679bcb5ea168` (`version 30GB 4.58 de24ffb09 linux amd64`) |
 | Secondary release | `chrislusf/seaweedfs:4.57@sha256:ac75168c58bd25cb9a01ae7e41647373c53a20894ed5696f3aa2d17f12a29e6f` (`version 30GB 4.57 7ccf7eddd linux amd64`) |
-| Topology | Single container: `weed server -filer -s3`, `filer_etc` credential store, plain HTTP on loopback |
+| Topology | Single container: `weed server -filer -s3`, `filer_etc` credential store, plain HTTP on loopback. The bootstrap `s3.json` is streamed into the container with `docker cp`. |
 | Client | AWS SDK for Go v2: core v1.51.1, `service/s3` v1.119.2, `service/iam` v1.72.2. SDK default checksum settings. |
 | Toolchain | Go 1.27.4, Docker 29.1.3 |
 
@@ -27,7 +27,7 @@ Each suite runs against its own gateway:
 
 | Suite | Gateway flags beyond the base | 4.58 | 4.57 |
 | --- | --- | --- | --- |
-| `writable` | `-s3.iam.readOnly=false` | Pass (224 required checks) | Pass |
+| `writable` | `-s3.iam.readOnly=false` | Pass (232 required checks) | Pass (232) |
 | `iam-readonly-default` | none | Pass | Pass |
 | `self-service-requires-grant` | `-s3.iam.readOnly=false -s3.iam.selfServiceRequiresGrant=true` | Pass | Pass |
 | `standalone-iam` | `-s3.iam.readOnly=false -iam` (informational only) | See [unsupported](#unsupported-separate-iam-listener) | Same |
@@ -109,11 +109,11 @@ See [deviations from AWS](#deviations-from-aws-and-required-provider-handling).
 | --- | --- | --- |
 | `CreateAccessKey` | 20-character ID with an `AKIA` prefix, 40-character secret, status `Active` | yes |
 | `CreateAccessKey`, missing user | 404 `NoSuchEntity` | yes |
-| `ListAccessKeys` | Lists IDs and status, never secrets | yes |
-| `ListAccessKeys`, **missing user** | **Success with an empty list** (AWS: `NoSuchEntity`) | no |
+| `ListAccessKeys` | Lists IDs and status. The raw response contains no secret and no `SecretAccessKey` element. | yes |
+| `ListAccessKeys`, **missing user** | **Success with an empty list** (0 keys; AWS: `NoSuchEntity`) | no |
 | Keys per user | At least 6 accepted (AWS limit: 2). The probe stops at 6. | 2 or more: yes |
 | `DeleteAccessKey`, **unknown key, missing user, or another user's key** | **Success, no change.** Another user's key is kept. | key kept: yes |
-| `UpdateAccessKey` to `Inactive` | Key is rejected immediately | no |
+| `UpdateAccessKey` to `Inactive` | Key is rejected with `InvalidAccessKeyId` on the first attempt | no |
 | Caller-supplied `AccessKeyId` and `SecretAccessKey` (SeaweedFS extension) | Accepted. Reusing the ID returns 409 `EntityAlreadyExists`. An ID alone returns 400 `InvalidInput`. | no |
 
 ### Access boundaries of an issued key
@@ -131,7 +131,7 @@ bucket A, plus object read, write, delete, abort, and part listing on `A/*`.
 | `DeleteObjects` in B | 200 with a per-key `AccessDenied` error; object kept | yes |
 | `CopyObject` from B into A | 403 `AccessDenied` | yes |
 | `DeleteBucket`, `PutBucketPolicy`, `PutBucketAcl` on A; `CreateBucket` | 403 `AccessDenied` | yes |
-| `ListBuckets` | Success; lists only A | yes |
+| `ListBuckets` | Success; lists exactly A | yes |
 | IAM: `CreateUser`, `ListUsers`, `GetUser` (other user), `PutUserPolicy` / `DeleteUserPolicy` / `DeleteUser` (self), `CreateAccessKey` / `DeleteAccessKey` / `ListAccessKeys` (other user) | 403 `AccessDenied` | yes |
 | IAM: `CreateAccessKey` / `ListAccessKeys` for **its own user** | **Success by default**; 403 `AccessDenied` with `-s3.iam.selfServiceRequiresGrant=true` | flag: yes |
 
@@ -153,7 +153,7 @@ the granularity of individual actions, resources, and conditions:
 
 | Case | Result | Required |
 | --- | --- | --- |
-| New key accepted | On the first attempt (about 10 ms) | within 15 s: yes |
+| New key accepted | On the first attempt | within 15 s: yes |
 | Deleted key rejected with `InvalidAccessKeyId` | On the first attempt | within 15 s: yes |
 | Removed policy produces `AccessDenied` | On the first attempt | within 15 s: yes |
 | Users, policies, keys, buckets, and objects after a container restart | All present; the key still works | yes |
@@ -171,14 +171,21 @@ disabled on this server`. Bucket creation and deletion still work.
 ### Unsupported: separate IAM listener
 
 With `weed server -iam`, the separate IAM listener on port 8111 does not load the
-`-s3.config` identities. In this configuration it accepted:
+`-s3.config` identities. According to the SeaweedFS source, authentication is skipped
+entirely until the listener has loaded at least one identity (`isEnabled` and
+`updateAuthenticationState` in `weed/s3api/auth_credentials.go`, checked by
+`AuthIamManagement` in `weed/s3api/s3api_embedded_iam.go`). The suite probed it twice: when
+the store was empty, and again 2 s after a user and key had been added to the store
+through the embedded API. Both times the listener accepted:
 
-- requests signed with an unknown key or a wrong secret, and
-- **unsigned** `ListUsers` and `CreateUser` requests.
+- requests signed with an unknown key or a wrong secret,
+- **unsigned** `ListUsers` and `CreateUser` requests, and
+- `CreateUser` and `CreateAccessKey` from a store user with no policy at all.
 
-Users and keys created there were visible to, and usable on, the S3 port. The provider
-does not support this listener. Its preflight check must reject any IAM endpoint that
-accepts an invalid signature.
+Users and keys created there were visible to, and usable on, the S3 port. `weed filer
+-iam` and the standalone `weed iam` command were not tested. Upstream has deprecated
+`weed iam`. The provider does not support these listeners. Its preflight check must
+reject any IAM endpoint that accepts an invalid signature.
 
 ## Deviations from AWS and required provider handling
 
@@ -212,8 +219,8 @@ accepts an invalid signature.
 | Access denied | `AccessDenied`, `Forbidden` (HEAD 403) | Fail. Never removes state. |
 | Credentials | `InvalidAccessKeyId`, `InvalidClientTokenId`, `SignatureDoesNotMatch` | Fail with a provider configuration error. |
 | Invalid input | `MalformedPolicyDocument`, `InvalidInput`, `InvalidBucketName` | Fail. Most of these should be caught during `check`. |
-| Server | `ServiceFailure`, HTTP 5xx, network errors | Retry idempotent reads and deletes with backoff. Never retry `CreateAccessKey` or `CreateBucket`. |
-| Unsupported | `InvalidAction`, `NotImplemented` | Fail and report the server version. |
+| Server | `ServiceFailure`, HTTP 5xx, network errors | Retry idempotent reads and deletes with bounded backoff, then report the failure. Some 500s are deterministic, for example the `/../` user name. Never retry `CreateAccessKey` or `CreateBucket`. |
+| Unsupported | `InvalidAction` (4.57 `GetAccessKeyLastUsed`) | Fail and report the server version. |
 
 ## Not yet covered
 
@@ -235,6 +242,7 @@ make fixture-clean             # remove containers left by an interrupted run
 
 The suite requires Docker. Each suite starts its own container with an anonymous data
 volume, a random loopback port, and random bootstrap credentials. Containers and volumes
-are removed after the test, whether it passes or fails. Set `SEAWEEDFS_FIXTURE_KEEP=1`
+are removed after the test, whether it passes or fails, and also on SIGINT, SIGTERM, or
+shortly before the `-timeout` deadline. Set `SEAWEEDFS_FIXTURE_KEEP=1`
 to keep them for debugging. The report writer refuses to write a report that contains
 any secret generated during the run.

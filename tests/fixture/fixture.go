@@ -2,36 +2,45 @@
 //
 // Each gateway runs in its own Docker container with an anonymous data volume,
 // a randomly assigned loopback port, and randomly generated bootstrap
-// credentials. Containers are removed, along with their volumes, when the test
-// finishes, whether it passes or fails.
+// credentials. The bootstrap configuration is streamed into the container and
+// never written to the host. Containers are removed, along with their volumes,
+// when the test finishes, whether it passes or fails. Packages that use the
+// fixture should call Main from TestMain so that interrupts and test timeouts
+// also remove them.
 package fixture
 
 import (
+	"archive/tar"
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/rand"
+	_ "embed"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
+	"io"
 	"math/big"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
-	"path/filepath"
+	"os/signal"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
 
-// DefaultImage is the pinned SeaweedFS release used when SEAWEEDFS_IMAGE is unset.
-// Pin by digest so a retagged image cannot change test results.
-const DefaultImage = "chrislusf/seaweedfs:4.58@sha256:f26673b1a6c7545d8b68f70513ebe07b71d2c5d1173357039e5b679bcb5ea168"
-
 // ContainerLabel marks every container this package starts, so that leftovers
 // from an interrupted run can be found with `docker ps -a --filter label=...`.
 const ContainerLabel = "dev.pulumi-seaweedfs.fixture"
+
+// RunLabel carries the ID of the test process that started a container.
+const RunLabel = "dev.pulumi-seaweedfs.run"
 
 // AdminUser is the name of the static identity the gateway is bootstrapped with.
 const AdminUser = "fixture-admin"
@@ -40,6 +49,112 @@ const (
 	s3Port  = "8333/tcp"
 	iamPort = "8111/tcp"
 )
+
+//go:embed images.txt
+var imagesFile string
+
+// Image is a pinned SeaweedFS release.
+type Image struct {
+	Release string
+	Ref     string
+}
+
+// Images returns the pinned releases from images.txt, primary first.
+func Images() []Image {
+	var out []Image
+	sc := bufio.NewScanner(strings.NewReader(imagesFile))
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		f := strings.Fields(line)
+		if len(f) == 2 {
+			out = append(out, Image{Release: f[0], Ref: f[1]})
+		}
+	}
+	return out
+}
+
+// DefaultImage is the primary pinned release.
+func DefaultImage() string {
+	return Images()[0].Ref
+}
+
+// ReleaseOf returns the tag of an image reference, or "" if it has none.
+func ReleaseOf(ref string) string {
+	name, _, _ := strings.Cut(ref, "@")
+	if i := strings.LastIndex(name, ":"); i >= 0 && !strings.Contains(name[i:], "/") {
+		return name[i+1:]
+	}
+	return ""
+}
+
+// RunID identifies this test process in container labels.
+var RunID = RandomName("", 10)
+
+var registry = struct {
+	sync.Mutex
+	names map[string]struct{}
+}{names: map[string]struct{}{}}
+
+// Main runs the tests and removes every container this process started, even
+// when the run is interrupted by SIGINT or SIGTERM or is about to hit the
+// -test.timeout deadline. Call it from TestMain.
+func Main(m *testing.M) {
+	flag.Parse()
+
+	sigs := make(chan os.Signal, 1)
+	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
+	go func() {
+		sig := <-sigs
+		fmt.Fprintf(os.Stderr, "fixture: received %s, removing containers\n", sig)
+		removeAll()
+		os.Exit(130)
+	}()
+
+	if f := flag.Lookup("test.timeout"); f != nil {
+		if d, err := time.ParseDuration(f.Value.String()); err == nil && d > 0 {
+			margin := min(15*time.Second, d/10)
+			time.AfterFunc(d-margin, func() {
+				fmt.Fprintln(os.Stderr, "fixture: test timeout is near, removing containers")
+				removeAll()
+			})
+		}
+	}
+
+	code := m.Run()
+	removeAll()
+	os.Exit(code)
+}
+
+func register(name string) {
+	registry.Lock()
+	registry.names[name] = struct{}{}
+	registry.Unlock()
+}
+
+func unregister(name string) {
+	registry.Lock()
+	delete(registry.names, name)
+	registry.Unlock()
+}
+
+func removeAll() {
+	registry.Lock()
+	names := make([]string, 0, len(registry.names))
+	for n := range registry.names {
+		names = append(names, n)
+	}
+	registry.names = map[string]struct{}{}
+	registry.Unlock()
+	if len(names) == 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	_, _ = docker(ctx, nil, append([]string{"rm", "--force", "--volumes"}, names...)...)
+}
 
 // Options control how the gateway is started.
 type Options struct {
@@ -50,11 +165,9 @@ type Options struct {
 	IAMReadOnly bool
 	// SelfServiceRequiresGrant sets -s3.iam.selfServiceRequiresGrant=true.
 	SelfServiceRequiresGrant bool
-	// StandaloneIAM also starts the separate `weed iam` listener on port 8111
-	// and publishes it as IAMEndpoint.
+	// StandaloneIAM also starts the separate IAM listener on port 8111 and
+	// publishes it as IAMEndpoint.
 	StandaloneIAM bool
-	// ExtraArgs are appended to the `weed server` command line.
-	ExtraArgs []string
 	// StartTimeout bounds how long to wait for the gateway to accept
 	// authenticated S3 and IAM requests. Defaults to two minutes.
 	StartTimeout time.Duration
@@ -79,9 +192,12 @@ type Gateway struct {
 	AdminAccessKeyID     string
 	AdminSecretAccessKey string
 
-	containerID   string
+	name          string
 	standaloneIAM bool
 	tb            testing.TB
+
+	mu      sync.Mutex
+	secrets []string
 }
 
 // Start launches a gateway and registers its removal with tb.Cleanup.
@@ -102,7 +218,7 @@ func Start(tb testing.TB, opts Options) *Gateway {
 		image = os.Getenv("SEAWEEDFS_IMAGE")
 	}
 	if image == "" {
-		image = DefaultImage
+		image = DefaultImage()
 	}
 	timeout := opts.StartTimeout
 	if timeout == 0 {
@@ -117,8 +233,7 @@ func Start(tb testing.TB, opts Options) *Gateway {
 	if err != nil {
 		tb.Fatal(err)
 	}
-
-	cfgPath, err := writeStaticConfig(tb.TempDir(), accessKey, secretKey)
+	config, err := staticConfigArchive(accessKey, secretKey)
 	if err != nil {
 		tb.Fatal(err)
 	}
@@ -145,70 +260,112 @@ func Start(tb testing.TB, opts Options) *Gateway {
 	if opts.StandaloneIAM {
 		args = append(args, "-iam", "-iam.port=8111")
 	}
-	args = append(args, opts.ExtraArgs...)
 
-	runArgs := []string{
-		"run", "--detach",
-		"--label", ContainerLabel + "=" + sanitizeLabel(tb.Name()),
-		// Anonymous volume, removed with the container by `docker rm -v`.
-		"--mount", "type=volume,dst=/data",
-		"--mount", "type=bind,src=" + cfgPath + ",dst=/etc/seaweedfs/s3.json,readonly",
-		// Publish only the S3 port, and only on loopback, with a random host port.
-		// The filer's IAM gRPC service is unauthenticated and stays unpublished.
-		"--publish", "127.0.0.1::8333",
-	}
-	if opts.StandaloneIAM {
-		runArgs = append(runArgs, "--publish", "127.0.0.1::8111")
-	}
-	runArgs = append(runArgs, image)
-	runArgs = append(runArgs, args...)
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	defer cancel()
-	out, err := docker(ctx, runArgs...)
-	if err != nil {
-		tb.Fatalf("start seaweedfs container: %v", err)
-	}
 	gw := &Gateway{
 		Image:                image,
 		Args:                 args,
 		AdminAccessKeyID:     accessKey,
 		AdminSecretAccessKey: secretKey,
-		containerID:          strings.TrimSpace(out),
+		name:                 "pulumi-sw-" + RandomName("", 12),
 		standaloneIAM:        opts.StandaloneIAM,
 		tb:                   tb,
 	}
+	gw.AddSecret(secretKey)
+
+	createArgs := []string{
+		"create",
+		"--name", gw.name,
+		"--label", ContainerLabel + "=" + sanitizeLabel(tb.Name()),
+		"--label", RunLabel + "=" + RunID,
+		// Anonymous volume, removed with the container by `docker rm -v`.
+		"--mount", "type=volume,dst=/data",
+		// Publish only the gateway ports, only on loopback, with random host ports.
+		// The filer's IAM gRPC service is unauthenticated and stays unpublished.
+		"--publish", "127.0.0.1::8333",
+	}
+	if opts.StandaloneIAM {
+		createArgs = append(createArgs, "--publish", "127.0.0.1::8111")
+	}
+	createArgs = append(createArgs, image)
+	createArgs = append(createArgs, args...)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+
+	// Register before creating: a create that fails or times out may still
+	// leave a container behind under this name.
+	register(gw.name)
 	tb.Cleanup(gw.remove)
+	if _, err := docker(ctx, nil, createArgs...); err != nil {
+		tb.Fatalf("create seaweedfs container: %v", err)
+	}
+	// Stream the bootstrap configuration into the container so the secret
+	// never touches the host file system.
+	if _, err := docker(ctx, bytes.NewReader(config), "cp", "-", gw.name+":/etc/seaweedfs/"); err != nil {
+		tb.Fatalf("copy bootstrap configuration: %v", err)
+	}
+	if _, err := docker(ctx, nil, "start", gw.name); err != nil {
+		tb.Fatalf("start seaweedfs container: %v", err)
+	}
 
 	if err := gw.resolvePorts(ctx); err != nil {
 		tb.Fatalf("find published ports: %v", err)
 	}
-
-	if id, err := docker(ctx, "inspect", "--format", "{{.Image}}", gw.containerID); err == nil {
-		gw.ImageID = strings.TrimSpace(id)
+	id, err := docker(ctx, nil, "inspect", "--format", "{{.Image}}", gw.name)
+	if err != nil {
+		tb.Fatalf("inspect image: %v", err)
 	}
-	if v, err := docker(ctx, "exec", gw.containerID, "weed", "version"); err == nil {
-		gw.Version = strings.Join(strings.Fields(strings.TrimSpace(v)), " ")
+	gw.ImageID = strings.TrimSpace(id)
+	v, err := docker(ctx, nil, "exec", gw.name, "weed", "version")
+	if err != nil {
+		tb.Fatalf("read server version: %v", err)
+	}
+	gw.Version = strings.Join(strings.Fields(v), " ")
+	if rel := ReleaseOf(image); rel != "" && !strings.Contains(gw.Version, " "+rel+" ") {
+		tb.Fatalf("image %s reports version %q, which does not match its tag", image, gw.Version)
 	}
 
 	if err := gw.waitReady(timeout); err != nil {
-		gw.dumpLogs()
 		tb.Fatalf("seaweedfs gateway did not become ready: %v", err)
 	}
 	return gw
 }
 
-// Secrets returns every secret the fixture generated, for leak checks.
+// AddSecret registers a value that must be redacted from fixture output. In
+// GitHub Actions it is also masked in the job log.
+func (g *Gateway) AddSecret(s string) {
+	if s == "" {
+		return
+	}
+	g.mu.Lock()
+	g.secrets = append(g.secrets, s)
+	g.mu.Unlock()
+	if os.Getenv("GITHUB_ACTIONS") == "true" {
+		fmt.Printf("::add-mask::%s\n", s)
+	}
+}
+
+// Secrets returns every secret registered with the gateway, for leak checks.
 func (g *Gateway) Secrets() []string {
-	return []string{g.AdminSecretAccessKey}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return append([]string(nil), g.secrets...)
+}
+
+// Redact replaces registered secrets in s.
+func (g *Gateway) Redact(s string) string {
+	for _, secret := range g.Secrets() {
+		s = strings.ReplaceAll(s, secret, "[REDACTED]")
+	}
+	return s
 }
 
 // Restart stops and starts the container, keeping its data volume, and waits
-// until the gateway is ready again. The published port may change.
+// until the gateway is ready again. The published ports may change.
 func (g *Gateway) Restart(timeout time.Duration) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
-	if _, err := docker(ctx, "restart", "--time", "10", g.containerID); err != nil {
+	if _, err := docker(ctx, nil, "restart", "--time", "10", g.name); err != nil {
 		return err
 	}
 	if err := g.resolvePorts(ctx); err != nil {
@@ -217,9 +374,43 @@ func (g *Gateway) Restart(timeout time.Duration) error {
 	return g.waitReady(timeout)
 }
 
+// Logs returns the container's combined output with registered secrets redacted.
+func (g *Gateway) Logs() string {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	out, err := docker(ctx, nil, "logs", g.name)
+	if err != nil {
+		return fmt.Sprintf("<logs unavailable: %v>", err)
+	}
+	return g.Redact(out)
+}
+
+func (g *Gateway) remove() {
+	if g.tb.Failed() {
+		logs := g.Logs()
+		const max = 16 << 10
+		if len(logs) > max {
+			logs = "...\n" + logs[len(logs)-max:]
+		}
+		g.tb.Logf("seaweedfs container logs (tail):\n%s", logs)
+	}
+	if os.Getenv("SEAWEEDFS_FIXTURE_KEEP") != "" {
+		unregister(g.name)
+		g.tb.Logf("keeping container %s (SEAWEEDFS_FIXTURE_KEEP is set)", g.name)
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if _, err := docker(ctx, nil, "rm", "--force", "--volumes", g.name); err != nil && !strings.Contains(err.Error(), "No such container") {
+		g.tb.Errorf("remove container %s: %v", g.name, err)
+		return
+	}
+	unregister(g.name)
+}
+
 func (g *Gateway) resolvePorts(ctx context.Context) error {
 	endpoint := func(containerPort string) (string, error) {
-		out, err := docker(ctx, "port", g.containerID, containerPort)
+		out, err := docker(ctx, nil, "port", g.name, containerPort)
 		if err != nil {
 			return "", err
 		}
@@ -240,51 +431,6 @@ func (g *Gateway) resolvePorts(ctx context.Context) error {
 		}
 	}
 	return nil
-}
-
-// Logs returns the container's combined output with fixture secrets redacted.
-func (g *Gateway) Logs() string {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	out, err := docker(ctx, "logs", g.containerID)
-	if err != nil {
-		return fmt.Sprintf("<logs unavailable: %v>", err)
-	}
-	return g.Redact(out)
-}
-
-// Redact replaces fixture secrets in s.
-func (g *Gateway) Redact(s string) string {
-	for _, secret := range g.Secrets() {
-		if secret != "" {
-			s = strings.ReplaceAll(s, secret, "[REDACTED]")
-		}
-	}
-	return s
-}
-
-func (g *Gateway) dumpLogs() {
-	logs := g.Logs()
-	const max = 16 << 10
-	if len(logs) > max {
-		logs = "...\n" + logs[len(logs)-max:]
-	}
-	g.tb.Logf("seaweedfs container logs (tail):\n%s", logs)
-}
-
-func (g *Gateway) remove() {
-	if g.tb.Failed() {
-		g.dumpLogs()
-	}
-	if os.Getenv("SEAWEEDFS_FIXTURE_KEEP") != "" {
-		g.tb.Logf("keeping container %s (SEAWEEDFS_FIXTURE_KEEP is set)", g.containerID)
-		return
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	defer cancel()
-	if _, err := docker(ctx, "rm", "--force", "--volumes", g.containerID); err != nil {
-		g.tb.Errorf("remove container %s: %v", g.containerID, err)
-	}
 }
 
 // waitReady polls until the S3 port answers health checks and an authenticated
@@ -318,7 +464,7 @@ func (g *Gateway) probe(client *http.Client) error {
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("healthz: HTTP %d", resp.StatusCode)
 	}
-	status, body, err := SignedIAM(ctx, client, g.Endpoint, "us-east-1", g.AdminAccessKeyID, g.AdminSecretAccessKey,
+	status, body, err := SignedIAM(ctx, client, g.Endpoint, DefaultRegion, g.AdminAccessKeyID, g.AdminSecretAccessKey,
 		url.Values{"Action": {"ListUsers"}, "Version": {"2010-05-08"}})
 	if err != nil {
 		return err
@@ -344,7 +490,8 @@ type staticCredential struct {
 	SecretKey string `json:"secretKey"`
 }
 
-func writeStaticConfig(dir, accessKey, secretKey string) (string, error) {
+// staticConfigArchive returns a tar stream holding s3.json, for `docker cp -`.
+func staticConfigArchive(accessKey, secretKey string) ([]byte, error) {
 	cfg := staticConfig{Identities: []staticIdentity{{
 		Name:        AdminUser,
 		Credentials: []staticCredential{{AccessKey: accessKey, SecretKey: secretKey}},
@@ -352,15 +499,22 @@ func writeStaticConfig(dir, accessKey, secretKey string) (string, error) {
 	}}}
 	data, err := json.Marshal(cfg)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	path := filepath.Join(dir, "s3.json")
-	// The container runs as an unprivileged user that must be able to read the
-	// bind-mounted file. The enclosing test directory is private to this user.
-	if err := os.WriteFile(path, data, 0o644); err != nil {
-		return "", err
+	var buf bytes.Buffer
+	tw := tar.NewWriter(&buf)
+	// The server runs as an unprivileged user inside the container and must be
+	// able to read the file. It never exists outside the container.
+	if err := tw.WriteHeader(&tar.Header{Name: "s3.json", Mode: 0o644, Size: int64(len(data)), ModTime: time.Now()}); err != nil {
+		return nil, err
 	}
-	return path, nil
+	if _, err := tw.Write(data); err != nil {
+		return nil, err
+	}
+	if err := tw.Close(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
 }
 
 func dockerAvailable() error {
@@ -369,13 +523,14 @@ func dockerAvailable() error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	_, err := docker(ctx, "version", "--format", "{{.Server.Version}}")
+	_, err := docker(ctx, nil, "version", "--format", "{{.Server.Version}}")
 	return err
 }
 
-func docker(ctx context.Context, args ...string) (string, error) {
+func docker(ctx context.Context, stdin io.Reader, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "docker", args...)
 	var stdout, stderr bytes.Buffer
+	cmd.Stdin = stdin
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {

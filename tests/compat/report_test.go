@@ -46,14 +46,17 @@ type Report struct {
 
 type recorder struct {
 	t       *testing.T
+	gw      *fixture.Gateway
 	mu      sync.Mutex
+	cur     *testing.T // the running subtest; failures are reported on it
 	report  Report
 	secrets []string
 }
 
 func newRecorder(t *testing.T, suite string, gw *fixture.Gateway) *recorder {
 	r := &recorder{
-		t: t,
+		t:  t,
+		gw: gw,
 		report: Report{
 			Suite:       suite,
 			Image:       gw.Image,
@@ -74,12 +77,40 @@ func (r *recorder) secret(s string) {
 		return
 	}
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	r.secrets = append(r.secrets, s)
+	r.mu.Unlock()
+	r.gw.AddSecret(s)
+}
+
+// within runs fn as subtest name and reports failures on that subtest. It
+// returns false if the subtest failed.
+func (r *recorder) within(t *testing.T, name string, fn func(t *testing.T)) bool {
+	return t.Run(name, func(t *testing.T) {
+		r.mu.Lock()
+		prev := r.cur
+		r.cur = t
+		r.mu.Unlock()
+		defer func() {
+			r.mu.Lock()
+			r.cur = prev
+			r.mu.Unlock()
+		}()
+		fn(t)
+	})
+}
+
+func (r *recorder) target() *testing.T {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.cur != nil {
+		return r.cur
+	}
+	return r.t
 }
 
 func (r *recorder) add(o Observation) {
-	o.Detail = r.redact(o.Detail)
+	// Redact before truncating so a secret cut at the boundary cannot survive.
+	o.Detail = truncate(r.redact(o.Detail), 300)
 	r.mu.Lock()
 	r.report.Observations = append(r.report.Observations, o)
 	r.mu.Unlock()
@@ -97,10 +128,12 @@ func (r *recorder) add(o Observation) {
 	if o.Detail != "" {
 		msg += " — " + o.Detail
 	}
+	t := r.target()
+	t.Helper()
 	if o.Required && !o.Pass {
-		r.t.Errorf("%s; expected %s", msg, o.Expected)
+		t.Errorf("%s; expected %s", msg, o.Expected)
 	} else {
-		r.t.Log(msg)
+		t.Log(msg)
 	}
 }
 
@@ -165,9 +198,9 @@ func observation(check string, err error) Observation {
 	o.HTTPStatus, o.ErrorCode = errorInfo(err)
 	var ae smithy.APIError
 	if errors.As(err, &ae) {
-		o.Detail = truncate(ae.ErrorMessage(), 200)
+		o.Detail = ae.ErrorMessage()
 	} else {
-		o.Detail = truncate(err.Error(), 200)
+		o.Detail = err.Error()
 	}
 	return o
 }
@@ -260,11 +293,13 @@ func (r *recorder) write() {
 }
 
 func imageTag(image string) string {
-	ref, _, _ := strings.Cut(image, "@")
-	if i := strings.LastIndex(ref, ":"); i >= 0 && !strings.Contains(ref[i:], "/") {
-		return ref[i+1:]
+	if rel := fixture.ReleaseOf(image); rel != "" {
+		return rel
 	}
-	return "latest"
+	if _, digest, ok := strings.Cut(image, "@sha256:"); ok && len(digest) >= 12 {
+		return "sha256-" + digest[:12]
+	}
+	return "untagged"
 }
 
 func truncate(s string, n int) string {
