@@ -115,6 +115,16 @@ func init() {
 	lifecycle.ctx, lifecycle.cancel = context.WithCancel(context.Background())
 }
 
+// shutdown serializes removeAll calls and remembers, across them, whether any
+// call aborted or found commands in flight. The signal handler and Main may
+// both sweep; the later sweep must be at least as thorough as the earlier one.
+var shutdown = struct {
+	sync.Mutex
+	aborted    bool
+	cancelled  bool
+	signalCode int
+}{}
+
 // beginLifecycle registers an in-flight create or start. It fails once
 // shutdown has begun.
 func beginLifecycle() (context.Context, func(), error) {
@@ -143,12 +153,15 @@ func Main(m *testing.M) {
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
 	go func() {
 		sig := <-sigs
-		fmt.Fprintf(os.Stderr, "fixture: received %s, removing containers\n", sig)
-		removeAll(true)
 		code := 130
 		if sig == syscall.SIGTERM {
 			code = 143
 		}
+		shutdown.Lock()
+		shutdown.signalCode = code
+		shutdown.Unlock()
+		fmt.Fprintf(os.Stderr, "fixture: received %s, removing containers\n", sig)
+		removeAll(true)
 		os.Exit(code)
 	}()
 
@@ -163,7 +176,13 @@ func Main(m *testing.M) {
 	}
 
 	code := m.Run()
+	// If a signal arrived, this waits for its sweep and then repeats it as an abort.
 	removeAll(false)
+	shutdown.Lock()
+	if shutdown.signalCode != 0 {
+		code = shutdown.signalCode
+	}
+	shutdown.Unlock()
 	os.Exit(code)
 }
 
@@ -191,9 +210,19 @@ func keep(name string) {
 // carries this process's run label. On a normal exit (abort false) it spares
 // containers kept with SEAWEEDFS_FIXTURE_KEEP.
 func removeAll(abort bool) {
+	shutdown.Lock()
+	defer shutdown.Unlock()
+	if shutdown.signalCode != 0 {
+		abort = true
+	}
+	abort = abort || shutdown.aborted
+	shutdown.aborted = abort
+
 	lifecycle.Lock()
 	lifecycle.shuttingDown = true
-	wasActive := lifecycle.active > 0
+	if lifecycle.active > 0 {
+		shutdown.cancelled = true
+	}
 	lifecycle.Unlock()
 	lifecycle.cancel()
 
@@ -207,7 +236,7 @@ func removeAll(abort bool) {
 	case <-time.After(30 * time.Second):
 		fmt.Fprintln(os.Stderr, "fixture: docker commands still running after 30s; removing what exists")
 	}
-	if wasActive {
+	if shutdown.cancelled {
 		// A create request the daemon received before its client was killed
 		// may still be completing.
 		time.Sleep(time.Second)
@@ -215,7 +244,10 @@ func removeAll(abort bool) {
 
 	registry.Lock()
 	registry.names = map[string]struct{}{}
-	kept := registry.kept
+	kept := make(map[string]struct{}, len(registry.kept))
+	for n := range registry.kept {
+		kept[n] = struct{}{}
+	}
 	registry.Unlock()
 
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
