@@ -1,0 +1,9 @@
+{
+  "name": "seaweedfs-example-javascript",
+  "private": true,
+  "main": "index.js",
+  "dependencies": {
+    "@moutansos/pulumi-seaweedfs": "0.0.1-alpha.0",
+    "@pulumi/pulumi": "^3.282.0"
+  }
+}

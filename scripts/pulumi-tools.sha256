@@ -1,5 +1,5 @@
-# SHA-256 of the pinned Pulumi CLI and YAML language host release assets.
-# Update together with PULUMI_VERSION and PULUMI_YAML_VERSION in the Makefile.
+# SHA-256 of the pinned Pulumi CLI and language host release assets.
+# Update together with the PULUMI_*_VERSION variables in the Makefile.
 82ac2d6d018695ee69b30f030382f677ac6975a649dc8a8b2b4cced3bbd1dcfb  pulumi-v3.282.0-darwin-arm64.tar.gz
 640483c5da552cce31e16342ed6ffcfae0dad330c44fefa1141fdfc99668cf19  pulumi-v3.282.0-darwin-x64.tar.gz
 c8984998410f081d75461963a3020f0cfaf71bb0da05f2f400d65f47d23ef13e  pulumi-v3.282.0-linux-arm64.tar.gz
@@ -8,3 +8,15 @@ c8984998410f081d75461963a3020f0cfaf71bb0da05f2f400d65f47d23ef13e  pulumi-v3.282.
 06c737cb80ee3d812f6847fcee228d0216299298673167363e10db4c585eea2d  pulumi-language-yaml-v1.41.0-darwin-arm64.tar.gz
 bcf5f95b661b8c0f75bbbb9c59c3b5c2d7e1007806bcfb1acf5d1b1976d83589  pulumi-language-yaml-v1.41.0-linux-amd64.tar.gz
 f788bb75e627dadc6b5d76832a41719feaa4d2cc2704ecb7a41409aaf324232b  pulumi-language-yaml-v1.41.0-linux-arm64.tar.gz
+c99751ebef8662b7ebf706b986b421cc35b76f2fc100e11779a12236f193e0d2  pulumi-language-java-v1.40.7-darwin-amd64.tar.gz
+c4547e867573fcde6c2c0d18e42f6be17500e95bcbabede9815dd51eb878d3bf  pulumi-language-java-v1.40.7-darwin-arm64.tar.gz
+7cdaace6b719f1e9f9e2e7e4e453868381a35567d668c4083f6c14be607ac811  pulumi-language-java-v1.40.7-linux-amd64.tar.gz
+8b438b43c04c08515460085624ac4ed2ab2aa18e14c4b53e1f08dfb6da1a574c  pulumi-language-java-v1.40.7-linux-arm64.tar.gz
+c94c4d5ac5b201fd1cd4bc637431577b45dbbfea5938d6d72c1c5eab3be2bffc  pulumi-language-hcl-v0.21.0-darwin-amd64.tar.gz
+47d81ae501cc7f4de7f1021bfc710fa5e430dece2f2f1351f8af2d345bc972fc  pulumi-language-hcl-v0.21.0-darwin-arm64.tar.gz
+d12809e92d4c1e07adeab9ef177550260b4f9da770e1a95e1df5a343b21539d8  pulumi-language-hcl-v0.21.0-linux-amd64.tar.gz
+0120c24e465800a45a609d40a05517c7c9eb509462b0d9c1665a67d3cf4ccace  pulumi-language-hcl-v0.21.0-linux-arm64.tar.gz
+361c99a4977a6bf166104c8c92a6144fcd33b37a5707024394b71603e107f970  schema-tools-v0.8.1-darwin-amd64.tar.gz
+734ef910eda72558c3dd268bef385f220df916d443aea8d18b8ed4a94534cbcb  schema-tools-v0.8.1-darwin-arm64.tar.gz
+8bd60e19dc61f8566738e9ad43e1c18dd0e8401d8de4a39258ac8fc38097be7e  schema-tools-v0.8.1-linux-amd64.tar.gz
+8fba900d8e081d6fd4ca98198e6c903b6a59724f8aac69ddc59d54609768fb08  schema-tools-v0.8.1-linux-arm64.tar.gz

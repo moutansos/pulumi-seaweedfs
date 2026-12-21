@@ -1,0 +1,21 @@
+[project]
+  name = "pulumi_seaweedfs"
+  description = "Manage buckets, users, inline policies, and access keys on an existing SeaweedFS S3 gateway."
+  dependencies = ["packaging>=24.0", "pulumi>=3.269.0,<4.0.0", "semver>=2.8.1", "typing-extensions>=4.11,<5; python_version < \"3.11\""]
+  keywords = ["seaweedfs", "s3", "object storage", "category/infrastructure", "kind/native"]
+  license = "MIT"
+  readme = "README.md"
+  requires-python = ">=3.9"
+  version = "0.0.1a0"
+  [project.urls]
+    Homepage = "https://github.com/moutansos/pulumi-seaweedfs"
+    Repository = "https://github.com/moutansos/pulumi-seaweedfs"
+
+[build-system]
+  requires = ["setuptools>=77.0"]
+  build-backend = "setuptools.build_meta"
+
+[tool]
+  [tool.setuptools]
+    [tool.setuptools.package-data]
+      pulumi_seaweedfs = ["py.typed", "pulumi-plugin.json"]

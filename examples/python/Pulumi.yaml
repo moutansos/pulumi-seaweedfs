@@ -1,0 +1,7 @@
+name: seaweedfs-example-python
+runtime:
+  name: python
+  options:
+    toolchain: pip
+    virtualenv: venv
+description: A private bucket, a user that can use only that bucket, and an access key for the user.

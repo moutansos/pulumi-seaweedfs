@@ -1,6 +1,6 @@
 # Examples
 
-Both examples create the same four resources:
+Every example creates the same four resources:
 
 1. a private bucket,
 2. a user,
@@ -8,23 +8,55 @@ Both examples create the same four resources:
    and delete objects in that bucket only, and
 4. an access key for the user, issued after the policy exists.
 
-| Directory | Language |
-| --- | --- |
-| [`yaml`](yaml) | Pulumi YAML |
-| [`go`](go) | Go, using the generated SDK in [`sdk/`](../sdk) |
+Each one reads the optional `bucketName` and `userName` settings and exports `bucketName`,
+`arn`, `userName`, `accessKeyId`, and `secretAccessKey` (a secret).
 
-The provider is not published yet. Build it with `make provider` from the repository
-root, then add the local plugin to the example's `Pulumi.yaml`:
+| Directory | Language | Package | Tested with |
+| --- | --- | --- | --- |
+| [`yaml`](yaml) | Pulumi YAML | none | pulumi-language-yaml 1.41.0 |
+| [`hcl`](hcl) | Pulumi HCL | none | pulumi-language-hcl 0.21.0 |
+| [`go`](go) | Go | `github.com/moutansos/pulumi-seaweedfs/sdk` | Go 1.27 (1.26.6 or later required) |
+| [`typescript`](typescript) | TypeScript (strict) | `@moutansos/pulumi-seaweedfs` | Node.js 22, TypeScript 5.9 |
+| [`javascript`](javascript) | JavaScript, no build step | `@moutansos/pulumi-seaweedfs` | Node.js 22 |
+| [`python`](python) | Python | `pulumi-seaweedfs` | Python 3.12 |
+| [`csharp`](csharp) | C# | `Moutansos.Seaweedfs` | .NET 10 |
+| [`fsharp`](fsharp) | F# | `Moutansos.Seaweedfs` | .NET 10 |
+| [`java`](java) | Java | `io.github.moutansos:seaweedfs` | JDK 11, Gradle 8.14 |
 
-```yaml
-plugins:
-  providers:
-    - name: seaweedfs
-      path: /path/to/pulumi-seaweedfs/bin
+All were tested with Pulumi CLI 3.282.0 against SeaweedFS 4.57 and 4.58.
+
+## Before the first release
+
+Nothing is published yet. To try an example now, build the provider and the SDK packages
+from the repository root:
+
+```sh
+make provider build-sdks      # bin/, build/packages/, build/maven/
 ```
 
-The Go example builds against the SDK in this repository through a `replace` directive
-in its `go.mod`, until the SDK is tagged.
+Then point the example at the local builds:
+
+- Add the plugin to the example's `Pulumi.yaml` (every language):
+
+  ```yaml
+  plugins:
+    providers:
+      - name: seaweedfs
+        path: /path/to/pulumi-seaweedfs/bin
+  ```
+
+- **TypeScript and JavaScript:** `npm install /path/to/pulumi-seaweedfs/build/packages/moutansos-pulumi-seaweedfs-<version>.tgz`
+- **Python:** `python3 -m venv venv`, then
+  `venv/bin/pip install /path/to/pulumi-seaweedfs/build/packages/pulumi_seaweedfs-*.whl -r requirements.txt`
+- **C# and F#:** add `build/packages` as a package source in a `nuget.config`. NuGet caches
+  packages by version in `~/.nuget/packages`, so after rebuilding the SDK without changing
+  its version, delete `~/.nuget/packages/moutansos.seaweedfs` before building again.
+- **Java:** add `maven { url = uri("/path/to/pulumi-seaweedfs/build/maven") }` to
+  `repositories` in `build.gradle`.
+- **Go:** `go mod edit -replace=github.com/moutansos/pulumi-seaweedfs/sdk=/path/to/pulumi-seaweedfs/sdk`
+- **HCL:** `required_providers` declares the native provider as
+  `pulumi/moutansos/seaweedfs`. Until the provider is listed in the Pulumi Registry,
+  `pulumi install` cannot download it, so use the local plugin path above.
 
 ## Run
 
@@ -32,7 +64,7 @@ The provider's credentials need administrator rights, and the gateway must allow
 writes. See the [provider reference](../docs/provider.md#required-permissions).
 
 ```sh
-cd examples/yaml                                    # or examples/go
+cd examples/typescript                               # or any other example
 pulumi stack init dev
 pulumi config set seaweedfs:endpoint https://s3.example.com
 pulumi config set --secret seaweedfs:accessKeyId     # reads the value from stdin
@@ -64,5 +96,9 @@ delete a bucket that still holds objects, object versions, or incomplete multipa
 uploads. Remove them first, or keep the bucket and run `pulumi state delete <urn>` to drop
 it from the stack.
 
-Both examples are deployed, checked (the key can use its bucket and nothing else), updated
-with no changes, and destroyed by `make test-provider`.
+## Tests
+
+`make test-languages` builds every SDK package and runs every example against a disposable
+gateway. Each one must deploy and issue a key that works on its bucket and nowhere else.
+After that, a second preview and a refresh must both report no changes, an unchanged
+update must keep the key, and destroy must remove everything.

@@ -11,23 +11,39 @@
     "kind/native"
   ],
   "homepage": "https://github.com/moutansos/pulumi-seaweedfs",
+  "license": "MIT",
   "repository": "https://github.com/moutansos/pulumi-seaweedfs",
+  "logoUrl": "https://raw.githubusercontent.com/moutansos/pulumi-seaweedfs/072bdd5a845e285e5054435df5893a9b232fcc25/docs/images/logo.png",
   "pluginDownloadURL": "github://api.github.com/moutansos/pulumi-seaweedfs",
   "publisher": "moutansos",
   "namespace": "moutansos",
   "language": {
     "csharp": {
-      "respectSchemaVersion": true
+      "respectSchemaVersion": true,
+      "rootNamespace": "Moutansos"
     },
     "go": {
       "generateResourceContainerTypes": true,
       "importBasePath": "github.com/moutansos/pulumi-seaweedfs/sdk/go/seaweedfs",
       "respectSchemaVersion": true
     },
+    "java": {
+      "basePackage": "io.github.moutansos",
+      "buildFiles": "gradle",
+      "dependencies": {
+        "com.pulumi:pulumi": "1.40.7"
+      }
+    },
     "nodejs": {
-      "respectSchemaVersion": true
+      "devDependencies": {
+        "@types/node": "22.20.8"
+      },
+      "packageName": "@moutansos/pulumi-seaweedfs",
+      "respectSchemaVersion": true,
+      "typescriptVersion": "5.9.3"
     },
     "python": {
+      "packageName": "pulumi_seaweedfs",
       "pyproject": {
         "enabled": true
       },

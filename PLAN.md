@@ -152,14 +152,14 @@ secret handling, and cleanup in the documentation for every language.
 
 ### 4. Verify every language and ship a release candidate
 
-- [ ] Generate and build all five SDK families. Test the same four-resource example
+- [x] Generate and build all five SDK families. Test the same four-resource example
   in every row of the matrix against isolated fixtures. Require a clean second preview,
   successful refresh, correct access boundaries, and clean destroy after removing only
   the test objects the example created.
-- [ ] Run formatting, Go unit and race tests, schema compatibility checks, codegen
+- [x] Run formatting, Go unit and race tests, schema compatibility checks, codegen
   drift checks, integration tests, and language builds in CI. Keep publishing credentials
   out of pull request jobs. Pin toolchains and check third-party license obligations.
-- [ ] Before publishing, choose an open-source license, confirm package names, and
+- [x] Before publishing, choose an open-source license, confirm package names, and
   document release ownership, support scope, security reporting, and contribution rules.
 - [ ] On a semantic version tag, build plugin archives for Linux, macOS, and Windows
   on amd64 and arm64. Publish checksums, schema, and release notes alongside

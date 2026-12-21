@@ -5,7 +5,7 @@
 | `fixture/` | Starts disposable SeaweedFS gateways in Docker. Builds S3 and IAM clients that cannot reach anything except the gateway. |
 | `compat/` | API compatibility suite: the S3 and IAM behavior the provider depends on. Results are summarized in [`docs/compatibility.md`](../docs/compatibility.md). |
 | `compat/results/` | JSON reports from the last recorded run of each suite and release. These contain no secrets. |
-| `provider/` | Provider lifecycle tests: Pulumi YAML and Go programs run with the pinned Pulumi CLI against disposable gateways. Covers every resource, drift, revoked keys, rotation and failed rotation, a lost `CreateAccessKey` response (through a proxy that drops it), concurrent stacks, and gateways the provider must refuse. |
+| `provider/` | Provider lifecycle tests: Pulumi YAML and Go programs run with the pinned Pulumi CLI against disposable gateways. Covers every resource, drift, revoked keys, rotation and failed rotation, a lost `CreateAccessKey` response (through a proxy that drops it), concurrent stacks, and gateways the provider must refuse. `TestLanguages` runs the [example](../examples/README.md) in every language against the built SDK packages. |
 
 ## Running
 
@@ -14,6 +14,7 @@ Run these commands from the repository root. Docker is required.
 ```sh
 make test-unit                  # fixture and provider unit tests, no Docker needed
 make test-provider              # build the provider and run the lifecycle tests
+make test-languages             # build every SDK package and run every example
 make compat                     # primary pinned release
 make compat RELEASE=4.57        # another release from fixture/images.txt
 make compat-matrix              # every pinned release; refreshes compat/results/
@@ -53,8 +54,11 @@ make fixture-clean              # remove containers left by a killed run
 ## Lifecycle tests
 
 `make test-provider` builds `bin/pulumi-resource-seaweedfs`, installs the pinned Pulumi
-CLI and YAML language host into `.tools/` (verifying release checksums), and runs
-`provider/`. Each stack gets its own temporary Pulumi home, local state backend, and
+CLI and language hosts into `.tools/` (verifying release checksums), and runs
+`provider/` except `TestLanguages`. `make test-languages` also packages every SDK with
+`make build-sdks` and runs `TestLanguages`, which installs the packages from `build/`,
+never from a registry. It needs the toolchains listed in the
+[examples](../examples/README.md). Each stack gets its own temporary Pulumi home, local state backend, and
 random passphrase. The CLI runs with `SEAWEEDFS_*`, `AWS_*`, and `PULUMI_*` variables
 removed from its environment, and with automatic plugin downloads disabled.
 

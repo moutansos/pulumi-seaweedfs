@@ -1,0 +1,2 @@
+pulumi>=3.282.0,<4.0.0
+pulumi-seaweedfs==0.0.1a0

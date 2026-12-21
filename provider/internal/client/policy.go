@@ -17,8 +17,9 @@ var listKeys = []string{"Action", "NotAction", "Resource", "NotResource"}
 // with object keys sorted, a single statement as an array, and every value
 // that may be a string or a list (statement list fields and condition values)
 // as a list. As in the gateway's stored form, a missing or null Version is
-// empty, and a null or empty Sid and an empty Condition are dropped. Array order is significant and kept. URL-encoded
-// documents, as AWS returns them, are decoded first.
+// empty, and a null or empty Sid and an empty Condition are dropped. Array
+// order is significant and kept. URL-encoded documents, as AWS returns them,
+// are decoded first.
 func NormalizePolicy(doc string) (string, error) {
 	v, err := parsePolicy(doc)
 	if err != nil {

@@ -1,0 +1,30 @@
+{
+    "name": "@moutansos/pulumi-seaweedfs",
+    "version": "0.0.1-alpha.0",
+    "keywords": [
+        "seaweedfs",
+        "s3",
+        "object storage",
+        "category/infrastructure",
+        "kind/native"
+    ],
+    "homepage": "https://github.com/moutansos/pulumi-seaweedfs",
+    "repository": "https://github.com/moutansos/pulumi-seaweedfs",
+    "license": "MIT",
+    "scripts": {
+        "build": "tsc"
+    },
+    "dependencies": {
+        "@pulumi/pulumi": "^3.269.0"
+    },
+    "devDependencies": {
+        "@types/node": "22.20.8",
+        "typescript": "5.9.3"
+    },
+    "pulumi": {
+        "resource": true,
+        "name": "seaweedfs",
+        "version": "0.0.1-alpha.0",
+        "server": "github://api.github.com/moutansos/pulumi-seaweedfs"
+    }
+}

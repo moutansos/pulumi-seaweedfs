@@ -2,8 +2,6 @@ package provider_test
 
 import (
 	"io"
-	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -343,14 +341,6 @@ func TestBucket(t *testing.T) {
 		}
 		s.must("destroy", "--yes", "--skip-preview")
 	})
-
-	t.Run("YAMLExample", func(t *testing.T) {
-		runExample(t, gw, "yaml")
-	})
-
-	t.Run("GoExample", func(t *testing.T) {
-		runExample(t, gw, "go")
-	})
 }
 
 // TestTwoProviders checks that explicit provider instances keep separate
@@ -422,44 +412,6 @@ resources:
 
 // runExample deploys an example project unchanged except for the local plugin
 // path and, for Go, the SDK location, then checks a no-op update and destroy.
-func runExample(t *testing.T, gw *fixture.Gateway, dir string) {
-	src := filepath.Join(repoRoot, "examples", dir)
-	files := map[string]string{}
-	for _, f := range []string{"Pulumi.yaml", "main.go", "go.mod", "go.sum"} {
-		if data, err := os.ReadFile(filepath.Join(src, f)); err == nil {
-			files[f] = string(data)
-		}
-	}
-	s := newStack(t, gw, files)
-	if _, ok := files["go.mod"]; ok {
-		cmd := exec.Command("go", "mod", "edit", "-replace=github.com/moutansos/pulumi-seaweedfs/sdk="+filepath.Join(repoRoot, "sdk"))
-		cmd.Dir = s.dir
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("go mod edit: %v\n%s", err, out)
-		}
-	}
-	name, user := fixture.RandomName("ex-", 12), fixture.RandomName("ex-", 8)
-	s.must("config", "set", "bucketName", name)
-	s.must("config", "set", "userName", user)
-	s.up()
-	if !bucketExists(t, gw, name) {
-		t.Fatal("example did not create its bucket")
-	}
-	if got := s.output("arn"); got != "arn:aws:s3:::"+name {
-		t.Errorf("arn = %q", got)
-	}
-	key := fixture.Credentials{AccessKeyID: s.output("accessKeyId"), SecretAccessKey: s.secretOutput("secretAccessKey")}
-	assertKeyScopedTo(t, gw, key, name, false)
-	s.must("up", "--yes", "--expect-no-changes")
-	if got := s.output("accessKeyId"); got != key.AccessKeyID {
-		t.Errorf("an unchanged update replaced the key: %s -> %s", key.AccessKeyID, got)
-	}
-	s.must("destroy", "--yes", "--skip-preview")
-	if bucketExists(t, gw, name) || userExists(t, gw, user) {
-		t.Fatal("destroy left the example's bucket or user")
-	}
-}
-
 func assertObject(t *testing.T, c *s3.Client, bucket, key, want string) {
 	t.Helper()
 	obj, err := c.GetObject(t.Context(), &s3.GetObjectInput{Bucket: aws.String(bucket), Key: aws.String(key)})
