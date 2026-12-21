@@ -172,7 +172,7 @@ licenses: $(GO_LICENSES)
 # Release archives for every platform, named as the Pulumi CLI expects to
 # download them: pulumi-resource-seaweedfs-v<version>-<os>-<arch>.tar.gz with the
 # binary at the root, plus LICENSE, README.md, and the license texts (and, for
-# MPL-2.0, the source) of the Go modules compiled in. Archives are reproducible:
+# MPL-2.0, the source) of Go and the modules compiled in. Archives are reproducible:
 # fixed order, owner, and modification time (the last commit's).
 DIST_DIR := $(BUILD_DIR)/dist
 SOURCE_DATE_EPOCH ?= $(shell git log -1 --format=%ct)
@@ -187,12 +187,13 @@ dist: $(GO_LICENSES)
 		(cd provider && CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath \
 			-ldflags "-s -w -X main.Version=$(VERSION)" -o "$$stage/$(PROVIDER)$$ext" ./cmd/$(PROVIDER)); \
 		(cd provider && GOOS=$$os GOARCH=$$arch '$(GO_LICENSES)' save ./cmd/$(PROVIDER) \
-			$(addprefix --ignore ,$(LICENSE_IGNORES)) --save_path "$$stage/THIRD_PARTY_LICENSES" 2>/dev/null); \
-		if [ "$$os" = windows ]; then mkdir -p "$$stage/THIRD_PARTY_LICENSES/github.com/mattn/go-localereader"; \
-			printf '%s\n' 'MIT License, as stated in the README of https://github.com/mattn/go-localereader' \
-				'(the module has no LICENSE file).' > "$$stage/THIRD_PARTY_LICENSES/github.com/mattn/go-localereader/NOTICE"; fi; \
+			$(addprefix --ignore ,$(LICENSE_IGNORES)) --save_path "$$stage/THIRD_PARTY_LICENSES" \
+			2>"$$stage.log") || { cat "$$stage.log"; exit 1; }; \
+		third="$$stage/THIRD_PARTY_LICENSES"; mkdir -p "$$third/go"; cp "$$(go env GOROOT)/LICENSE" "$$third/go/LICENSE"; \
+		if [ "$$os" = windows ]; then mkdir -p "$$third/github.com/mattn/go-localereader"; \
+			cp scripts/licenses/go-localereader.LICENSE "$$third/github.com/mattn/go-localereader/LICENSE"; fi; \
 		cp LICENSE README.md "$$stage/"; \
-		tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@$(SOURCE_DATE_EPOCH) \
+		tar --sort=name --owner=0 --group=0 --numeric-owner --mode='u=rwX,go=rX' --mtime=@$(SOURCE_DATE_EPOCH) \
 			-C "$$stage" -czf '$(DIST_DIR)'/$(PROVIDER)-v$(VERSION)-$$os-$$arch.tar.gz .; \
 	done
 	rm -rf '$(DIST_DIR)/stage'

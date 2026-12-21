@@ -34,6 +34,14 @@ class NextVersion(unittest.TestCase):
     def test_refuses_v2_until_the_go_module_path_changes(self):
         with self.assertRaises(ValueError):
             version.next_version(["v1.4.0"], "major", False)
+        self.assertEqual(version.next_version(["v1.4.0"], "major", False, version.GO_MODULE + "/v2"), "2.0.0")
+        self.assertEqual(version.go_module(), version.GO_MODULE)
+
+    def test_ignores_leading_zeros(self):
+        self.assertEqual(version.next_version(["v00.3.0", "v0.1.0"], "minor", False), "0.2.0")
+        for bad in ["01.2.3", "1.02.3", "1.2.03", "1.2.3-rc.0", "1.2.3-rc.01"]:
+            with self.assertRaises(ValueError, msg=bad):
+                version.parse(bad)
 
     def test_rejects_unknown_bump(self):
         with self.assertRaises(ValueError):
@@ -59,6 +67,7 @@ class SetVersion(unittest.TestCase):
             for name, _, fmt in version.LOCATIONS:
                 self.assertIn(fmt("2.3.4-rc.5"), (root / name).read_text(), name)
             self.assertIn("pulumi-seaweedfs==2.3.4rc5", (root / "examples/python/requirements.txt").read_text())
+            self.assertIn("\tgithub.com/moutansos/pulumi-seaweedfs/sdk v2.3.4-rc.5\n", (root / "examples/go/go.mod").read_text())
 
     def test_rejects_other_forms(self):
         with self.assertRaises(ValueError):

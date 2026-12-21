@@ -35,9 +35,11 @@ var languages = []language{
 	{dir: "go", prepare: func(t *testing.T, s *stack, _ sdkPackages) {
 		s.tool("go", "mod", "edit", "-replace=github.com/moutansos/pulumi-seaweedfs/sdk="+filepath.Join(repoRoot, "sdk"))
 	}, published: func(t *testing.T, s *stack, version string) {
-		// A consumer of the tagged module, without the example's replace.
+		// The documented steps for a consumer of the tagged module.
+		if gomod := readFile(t, filepath.Join(s.dir, "go.mod")); !strings.Contains(gomod, "\tgithub.com/moutansos/pulumi-seaweedfs/sdk v"+version+"\n") {
+			t.Fatalf("the Go example does not require SDK v%s:\n%s", version, gomod)
+		}
 		s.tool("go", "mod", "edit", "-dropreplace=github.com/moutansos/pulumi-seaweedfs/sdk")
-		s.tool("go", "get", "github.com/moutansos/pulumi-seaweedfs/sdk@v"+version)
 		s.tool("go", "mod", "tidy")
 	}},
 	{dir: "typescript", prepare: func(t *testing.T, s *stack, p sdkPackages) {
@@ -253,7 +255,12 @@ func (s *stack) tool(name string, args ...string) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = s.dir
-	cmd.Env = append(append([]string{}, s.env...), s.extra...)
+	// Only the Pulumi CLI needs the GitHub token, to download the plugin.
+	for _, kv := range append(append([]string{}, s.env...), s.extra...) {
+		if !strings.HasPrefix(kv, "GITHUB_TOKEN=") {
+			cmd.Env = append(cmd.Env, kv)
+		}
+	}
 	cmd.WaitDelay = 10 * time.Second
 	out, err := cmd.CombinedOutput()
 	text := string(out)

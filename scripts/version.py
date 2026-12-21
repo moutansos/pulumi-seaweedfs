@@ -19,7 +19,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?$")
+N = r"(0|[1-9]\d*)"
+VERSION_RE = re.compile(rf"^{N}\.{N}\.{N}(?:-rc\.([1-9]\d*))?$")
+GO_MODULE = "github.com/moutansos/pulumi-seaweedfs/sdk"
 
 
 def parse(version):
@@ -30,7 +32,12 @@ def parse(version):
     return int(major), int(minor), int(patch), (int(rc) if rc else None)
 
 
-def next_version(tags, bump, candidate):
+def go_module(root=ROOT):
+    m = re.search(r"^module (\S+)$", (root / "sdk" / "go.mod").read_text(), re.MULTILINE)
+    return m.group(1)
+
+
+def next_version(tags, bump, candidate, module=GO_MODULE):
     """Compute the next version from existing tags (with or without the v)."""
     releases = []
     for tag in tags:
@@ -49,9 +56,9 @@ def next_version(tags, bump, candidate):
     else:
         raise ValueError(f"unknown bump {bump!r}; use patch, minor, or major")
     base = "%d.%d.%d" % target
-    if target[0] >= 2:
+    if target[0] >= 2 and not module.endswith(f"/v{target[0]}"):
         # Go requires the module path to end in /vN from v2 on.
-        raise ValueError(f"v{base} needs the Go SDK module path changed to .../sdk/v{target[0]} first")
+        raise ValueError(f"v{base} needs the Go SDK module path changed to {GO_MODULE}/v{target[0]} first")
     if target in stable:
         raise ValueError(f"v{base} is already released")
     if not candidate:
@@ -77,6 +84,7 @@ LOCATIONS = [
     ("examples/fsharp/SeaweedfsExample.fsproj", r'Include="Moutansos.Seaweedfs" Version="([^"]+)"', str),
     ("examples/java/build.gradle", r'"io\.github\.moutansos:seaweedfs:([^"]+)"', str),
     ("examples/hcl/main.tf", r'^\s*version = "([^"]+)"$', str),
+    ("examples/go/go.mod", r"^\tgithub\.com/moutansos/pulumi-seaweedfs/sdk v(\S+)$", str),
 ]
 
 
@@ -98,7 +106,7 @@ def main(argv):
     if len(argv) == 4 and argv[1] == "next":
         tags = subprocess.run(["git", "tag", "--list", "v*"], cwd=ROOT, check=True,
                               capture_output=True, text=True).stdout.split()
-        print(next_version(tags, argv[2], argv[3] == "true"))
+        print(next_version(tags, argv[2], argv[3] == "true", go_module()))
     elif len(argv) == 3 and argv[1] == "set":
         set_version(argv[2])
     else:

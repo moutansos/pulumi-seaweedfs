@@ -5,20 +5,42 @@ Releases are cut by the maintainer, [@moutansos](https://github.com/moutansos), 
 
 ## One-time setup
 
-1. **Environment:** in the repository settings, create an environment named `release`.
-   Limit its deployment branches to `main`, and optionally require your approval, so
-   publishing credentials are only exposed to release runs you approve.
-2. **npm:** the `@moutansos` scope belongs to the npm user `moutansos`. Create a
-   [granular access token](https://docs.npmjs.com/creating-and-viewing-access-tokens) with
-   read and write access to the `@moutansos` scope (the package does not exist before the
-   first release), and add it to the `release` environment as the secret `NPM_TOKEN`.
-   Packages are published with [provenance](https://docs.npmjs.com/generating-provenance-statements).
-3. **NuGet:** create an [API key](https://www.nuget.org/account/apikeys) with the
-   *Push new packages and package versions* scope and the glob `Moutansos.Seaweedfs`, and
-   add it as the secret `NUGET_API_KEY`. Consider reserving the `Moutansos.` ID prefix.
+The workflow stores no registry credentials. npm and NuGet trust its GitHub identity
+([trusted publishing](https://docs.npmjs.com/trusted-publishers)) and issue short-lived
+credentials to the publishing jobs only.
 
-The workflow stops in its first job, before anything else runs, if either secret is
-missing.
+1. **Environment:** in the repository settings, create an environment named `release` and
+   limit its deployment branches to `main`. The publishing jobs run in it, and the
+   registries trust only that environment. Required reviewers are not needed, since only
+   people with write access can start the workflow. If you add them anyway, GitHub asks for
+   approval when publishing starts, after the tag and the GitHub release exist: approve it
+   promptly. A rejection or timeout leaves a version without packages; use **Re-run failed
+   jobs** to publish it.
+2. **NuGet:** on nuget.org, open your user name > **Trusted Publishing** and add a policy:
+   owner `moutansos`, repository `pulumi-seaweedfs`, workflow file `release.yml`,
+   environment `release`. Then add a repository *variable* (not a secret) named
+   `NUGET_USER` holding your nuget.org user name (your profile name, not your email).
+   Consider reserving the `Moutansos.` ID prefix.
+3. **npm:** npm can only trust a workflow for a package that already exists, so the first
+   version is published by hand, once:
+   1. Enable two-factor authentication on the npm account `moutansos`, which owns the
+      `@moutansos` scope.
+   2. Run the first release. Its **publish-npm** job fails and prints the two commands
+      that download the tested package from the run and publish it.
+   3. On npmjs.com, open the package's **Settings > Trusted Publisher**, choose GitHub
+      Actions, and enter repository owner `moutansos`, repository `pulumi-seaweedfs`,
+      workflow `release.yml`, and environment `release`. Allow `npm publish`. Within the
+      next two days, a publish must succeed, or the configuration expires.
+   4. Re-run the failed jobs of the first release. Publishing to npm is skipped because
+      the version exists, and the published packages are verified.
+
+   From then on, every release publishes to npm by itself, with
+   [provenance](https://docs.npmjs.com/generating-provenance-statements). Consider
+   setting the package's publishing access to *Require two-factor authentication and
+   disallow tokens* afterwards; trusted publishing keeps working.
+
+The workflow stops in its first job if `NUGET_USER` is missing, and warns if the npm
+package does not exist yet.
 
 ## Cutting a release
 
@@ -26,9 +48,11 @@ In GitHub, open **Actions > Release > Run workflow** on `main` and choose:
 
 - **bump:** `patch`, `minor`, or `major`, applied to the latest final release. Before 1.0,
   use `minor` for breaking changes. Releases from v2 on need the Go SDK module path
-  changed to `.../sdk/v2` first; the workflow refuses until then.
+  changed to `.../sdk/v2` first (in the schema's Go options and `sdk/go.mod`); the
+  workflow refuses until then.
 - **prerelease:** publish a release candidate, `X.Y.Z-rc.N`. It is a GitHub prerelease, is
-  tagged `next` on npm, and is a prerelease on NuGet. Candidates do not move the baseline:
+  tagged `next` on npm, and is a prerelease on NuGet (install it with `--prerelease`, or
+  with an explicit `--version`). Candidates do not move the baseline:
   after `0.2.0-rc.1`, a `minor` release is `0.2.0`.
 
 Cut the first release as a candidate (`minor` with **prerelease**, giving `0.1.0-rc.1`), then
@@ -36,7 +60,8 @@ promote it with `minor` once it is verified.
 
 ## What the workflow does
 
-1. **preflight:** requires `main` and the registry secrets.
+1. **preflight:** requires that the run started from the head of `main`, and the NuGet user
+   name.
 2. **prepare:** computes the version from the `v*` tags (`scripts/version.py`), writes it
    everywhere it is recorded, regenerates the schema and SDKs, and commits and tags
    locally. With that commit it runs lint, the license check, unit tests, the codegen
@@ -57,11 +82,14 @@ promote it with `minor` once it is verified.
 
 ## When something fails
 
-- **Before `tag`:** nothing was pushed or published. Fix the problem on `main` and run the
-  workflow again; it computes the same version.
-- **After `tag`:** the version is taken. Use **Re-run failed jobs**. Publishing skips
-  versions that are already published. Creating the GitHub release fails if it exists; if
-  it was created only partly, delete it (not the tag) and rerun.
+- **Before `tag`:** nothing was pushed or published. Fix the problem on `main` and start a
+  new run; it computes the same version. **Re-run failed jobs** also works if `main` has
+  not moved, for example after a flaky test.
+- **After `tag`:** the version is taken. Use **Re-run failed jobs**, which GitHub allows
+  for 30 days after the run. Every job after `tag` is safe to rerun: publishing skips
+  versions that are already published, and the GitHub release job uploads any missing
+  assets to an existing release. Never use **Re-run all jobs** for a run that pushed its
+  tag; its first job refuses, because `main` has moved.
 - **A bad release:** publish a fixed patch release. Deprecate the bad version on npm
   (`npm deprecate @moutansos/pulumi-seaweedfs@X.Y.Z "<reason>"`) and unlist it on NuGet.
   Never move or delete a pushed tag: the Go module proxy and users have already seen it.

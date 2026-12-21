@@ -118,5 +118,6 @@ require (
 	lukechampine.com/frand v1.4.2 // indirect
 )
 
-// Until the SDK is tagged, build against the generated SDK in this repository.
+// Builds against the generated SDK in this repository. To use the released
+// module instead: go mod edit -dropreplace=github.com/moutansos/pulumi-seaweedfs/sdk && go mod tidy
 replace github.com/moutansos/pulumi-seaweedfs/sdk => ../../sdk
