@@ -16,7 +16,7 @@
     "-s3.port.lance=0",
     "-webdav=false"
   ],
-  "startedAt": "2026-12-20T23:45:37Z",
+  "startedAt": "2026-12-21T00:04:11Z",
   "observations": [
     {
       "check": "server.version",

@@ -110,7 +110,11 @@ func (r *recorder) target() *testing.T {
 
 func (r *recorder) add(o Observation) {
 	// Redact before truncating so a secret cut at the boundary cannot survive.
-	o.Detail = truncate(r.redact(o.Detail), 300)
+	// Notes are evidence and stay whole; server error messages are shortened.
+	o.Detail = r.redact(o.Detail)
+	if o.Outcome == "error" {
+		o.Detail = truncate(o.Detail, 300)
+	}
 	r.mu.Lock()
 	r.report.Observations = append(r.report.Observations, o)
 	r.mu.Unlock()

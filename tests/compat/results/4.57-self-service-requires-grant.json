@@ -18,7 +18,7 @@
     "-s3.iam.readOnly=false",
     "-s3.iam.selfServiceRequiresGrant=true"
   ],
-  "startedAt": "2026-12-20T23:45:37Z",
+  "startedAt": "2026-12-21T00:04:11Z",
   "observations": [
     {
       "check": "server.version",

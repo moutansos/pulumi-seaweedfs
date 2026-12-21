@@ -101,3 +101,14 @@ func TestRandomValues(t *testing.T) {
 		t.Errorf("RandomSecret produced %q and %q", a, b)
 	}
 }
+
+func TestVersionFromTag(t *testing.T) {
+	for tag, want := range map[string]string{
+		"4.58": "4.58", "4.58_large_disk": "4.58", "4.58_large_disk_full": "4.58",
+		"latest": "", "dev": "", "": "", "3.97": "3.97",
+	} {
+		if got := versionFromTag(tag); got != want {
+			t.Errorf("versionFromTag(%q) = %q, want %q", tag, got, want)
+		}
+	}
+}

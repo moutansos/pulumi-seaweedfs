@@ -40,11 +40,11 @@ are created.
 ## Unsupported configurations
 
 - **The separate IAM listener (`weed server -iam`, port 8111).** It does not load
-  the identities from `-s3.config`, and it skips authentication entirely while its own
-  credential store has no identities. In the tested configuration it accepted
-  **unsigned** requests and created users for them. See the
-  [compatibility results](compatibility.md#unsupported-separate-iam-listener) for
-  behavior after a store identity exists. `weed filer -iam` and `weed iam` were not
+  the identities from `-s3.config`. In the tested configuration it never enforced
+  authentication. It accepted **unsigned** requests and created users for them, both
+  before and after the credential store held an identity. The cause has not been
+  established. See the
+  [compatibility results](compatibility.md#unsupported-separate-iam-listener). `weed filer -iam` and `weed iam` were not
   tested. Upstream has deprecated `weed iam`. Do not expose any of them. The
   provider's planned `iamEndpoint` option is for listeners that enforce authentication.
   The provider design includes a preflight check that refuses any endpoint accepting a

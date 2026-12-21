@@ -264,8 +264,8 @@ func TestStandaloneIAMListener(t *testing.T) {
 	}
 	probeAuth("emptyStore")
 
-	// Add an identity to the filer credential store, then probe again: the
-	// listener may only skip authentication while the store has no identities.
+	// Add an identity to the filer credential store through the embedded API,
+	// then probe again.
 	embedded := e.iam(e.admin)
 	storeUser := fixture.RandomName("store-user-", 6)
 	_, err = embedded.CreateUser(c, &iam.CreateUserInput{UserName: &storeUser})
@@ -276,7 +276,6 @@ func TestStandaloneIAMListener(t *testing.T) {
 	}
 	k := credsOf(out)
 	e.rec.secret(k.SecretAccessKey)
-	time.Sleep(2 * time.Second)
 	probeAuth("withStoreIdentity")
 
 	// A user with no policy at all.

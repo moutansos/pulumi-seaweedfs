@@ -171,18 +171,19 @@ disabled on this server`. Bucket creation and deletion still work.
 ### Unsupported: separate IAM listener
 
 With `weed server -iam`, the separate IAM listener on port 8111 does not load the
-`-s3.config` identities. According to the SeaweedFS source, authentication is skipped
-entirely until the listener has loaded at least one identity (`isEnabled` and
-`updateAuthenticationState` in `weed/s3api/auth_credentials.go`, checked by
-`AuthIamManagement` in `weed/s3api/s3api_embedded_iam.go`). The suite probed it twice: when
-the store was empty, and again 2 s after a user and key had been added to the store
-through the embedded API. Both times the listener accepted:
+`-s3.config` identities. The suite probed it twice: before the filer credential store held
+any identity, and again after a user and key had been added to the store through the
+embedded API. Both times the listener accepted:
 
 - requests signed with an unknown key or a wrong secret,
 - **unsigned** `ListUsers` and `CreateUser` requests, and
 - `CreateUser` and `CreateAccessKey` from a store user with no policy at all.
 
-Users and keys created there were visible to, and usable on, the S3 port. `weed filer
+Authentication was never enforced, even after the listener had itself handled writes.
+The cause has not been established. The listener does contain an "authentication
+disabled while no identities are loaded" path (`isEnabled` in
+`weed/s3api/auth_credentials.go`), but that alone does not explain these results. Users
+and keys created there were visible to, and usable on, the S3 port. `weed filer
 -iam` and the standalone `weed iam` command were not tested. Upstream has deprecated
 `weed iam`. The provider does not support these listeners. Its preflight check must
 reject any IAM endpoint that accepts an invalid signature.

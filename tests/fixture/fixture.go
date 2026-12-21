@@ -28,6 +28,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"regexp"
 	"strings"
 	"sync"
 	"syscall"
@@ -98,6 +99,32 @@ var registry = struct {
 	names map[string]struct{}
 }{names: map[string]struct{}{}}
 
+// lifecycle tracks docker commands that create or start containers, so that
+// shutdown can wait for them before removing what they made.
+var lifecycle = struct {
+	sync.Mutex
+	inflight     sync.WaitGroup
+	shuttingDown bool
+	ctx          context.Context
+	cancel       context.CancelFunc
+}{}
+
+func init() {
+	lifecycle.ctx, lifecycle.cancel = context.WithCancel(context.Background())
+}
+
+// beginLifecycle registers an in-flight create or start. It fails once
+// shutdown has begun.
+func beginLifecycle() (context.Context, func(), error) {
+	lifecycle.Lock()
+	defer lifecycle.Unlock()
+	if lifecycle.shuttingDown {
+		return nil, nil, errors.New("fixture: shutting down")
+	}
+	lifecycle.inflight.Add(1)
+	return lifecycle.ctx, lifecycle.inflight.Done, nil
+}
+
 // Main runs the tests and removes every container this process started, even
 // when the run is interrupted by SIGINT or SIGTERM or is about to hit the
 // -test.timeout deadline. Call it from TestMain.
@@ -110,7 +137,11 @@ func Main(m *testing.M) {
 		sig := <-sigs
 		fmt.Fprintf(os.Stderr, "fixture: received %s, removing containers\n", sig)
 		removeAll()
-		os.Exit(130)
+		code := 130
+		if sig == syscall.SIGTERM {
+			code = 143
+		}
+		os.Exit(code)
 	}()
 
 	if f := flag.Lookup("test.timeout"); f != nil {
@@ -140,20 +171,45 @@ func unregister(name string) {
 	registry.Unlock()
 }
 
+// removeAll stops new containers from being created, cancels and waits for
+// in-flight create and start commands, then removes every container that
+// carries this process's run label.
 func removeAll() {
-	registry.Lock()
-	names := make([]string, 0, len(registry.names))
-	for n := range registry.names {
-		names = append(names, n)
+	lifecycle.Lock()
+	lifecycle.shuttingDown = true
+	lifecycle.Unlock()
+	lifecycle.cancel()
+
+	done := make(chan struct{})
+	go func() {
+		lifecycle.inflight.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(30 * time.Second):
+		fmt.Fprintln(os.Stderr, "fixture: docker commands still running after 30s; removing what exists")
 	}
+	// A create request the daemon received before its client was killed may
+	// still be completing.
+	time.Sleep(time.Second)
+
+	registry.Lock()
 	registry.names = map[string]struct{}{}
 	registry.Unlock()
-	if len(names) == 0 {
-		return
-	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	_, _ = docker(ctx, nil, append([]string{"rm", "--force", "--volumes"}, names...)...)
+	out, err := docker(ctx, nil, "ps", "--all", "--quiet", "--filter", "label="+RunLabel+"="+RunID)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "fixture: list containers: %v\n", err)
+		return
+	}
+	if ids := strings.Fields(out); len(ids) > 0 {
+		if _, err := docker(ctx, nil, append([]string{"rm", "--force", "--volumes"}, ids...)...); err != nil {
+			fmt.Fprintf(os.Stderr, "fixture: remove containers: %v\n", err)
+		}
+	}
 }
 
 // Options control how the gateway is started.
@@ -289,24 +345,17 @@ func Start(tb testing.TB, opts Options) *Gateway {
 	createArgs = append(createArgs, image)
 	createArgs = append(createArgs, args...)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	defer cancel()
-
 	// Register before creating: a create that fails or times out may still
-	// leave a container behind under this name.
+	// leave a container behind under this name. Shutdown waits for these
+	// commands and then removes containers by run label.
 	register(gw.name)
 	tb.Cleanup(gw.remove)
-	if _, err := docker(ctx, nil, createArgs...); err != nil {
-		tb.Fatalf("create seaweedfs container: %v", err)
+	if err := gw.create(createArgs, config); err != nil {
+		tb.Fatal(err)
 	}
-	// Stream the bootstrap configuration into the container so the secret
-	// never touches the host file system.
-	if _, err := docker(ctx, bytes.NewReader(config), "cp", "-", gw.name+":/etc/seaweedfs/"); err != nil {
-		tb.Fatalf("copy bootstrap configuration: %v", err)
-	}
-	if _, err := docker(ctx, nil, "start", gw.name); err != nil {
-		tb.Fatalf("start seaweedfs container: %v", err)
-	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
 
 	if err := gw.resolvePorts(ctx); err != nil {
 		tb.Fatalf("find published ports: %v", err)
@@ -321,7 +370,7 @@ func Start(tb testing.TB, opts Options) *Gateway {
 		tb.Fatalf("read server version: %v", err)
 	}
 	gw.Version = strings.Join(strings.Fields(v), " ")
-	if rel := ReleaseOf(image); rel != "" && !strings.Contains(gw.Version, " "+rel+" ") {
+	if want := versionFromTag(ReleaseOf(image)); want != "" && !strings.Contains(gw.Version, " "+want+" ") {
 		tb.Fatalf("image %s reports version %q, which does not match its tag", image, gw.Version)
 	}
 
@@ -329,6 +378,42 @@ func Start(tb testing.TB, opts Options) *Gateway {
 		tb.Fatalf("seaweedfs gateway did not become ready: %v", err)
 	}
 	return gw
+}
+
+// create runs docker create, copies the bootstrap configuration in, and starts
+// the container, as one unit that shutdown waits for.
+func (g *Gateway) create(createArgs []string, config []byte) error {
+	base, done, err := beginLifecycle()
+	if err != nil {
+		return err
+	}
+	defer done()
+	ctx, cancel := context.WithTimeout(base, 5*time.Minute)
+	defer cancel()
+	if _, err := docker(ctx, nil, createArgs...); err != nil {
+		return fmt.Errorf("create seaweedfs container: %w", err)
+	}
+	// Stream the bootstrap configuration into the container so the secret
+	// never touches the host file system.
+	if _, err := docker(ctx, bytes.NewReader(config), "cp", "-", g.name+":/etc/seaweedfs/"); err != nil {
+		return fmt.Errorf("copy bootstrap configuration: %w", err)
+	}
+	if _, err := docker(ctx, nil, "start", g.name); err != nil {
+		return fmt.Errorf("start seaweedfs container: %w", err)
+	}
+	return nil
+}
+
+var versionTag = regexp.MustCompile(`^[0-9]+(\.[0-9]+)+$`)
+
+// versionFromTag returns the version an image tag names, such as 4.58 for
+// 4.58 or 4.58_large_disk, or "" for tags like latest that name none.
+func versionFromTag(tag string) string {
+	v, _, _ := strings.Cut(tag, "_")
+	if versionTag.MatchString(v) {
+		return v
+	}
+	return ""
 }
 
 // AddSecret registers a value that must be redacted from fixture output. In
