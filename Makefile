@@ -67,8 +67,11 @@ codegen: schema $(addprefix sdk-,$(SDK_LANGUAGES))
 	cd sdk && go build ./... && go vet ./...
 
 # Fail if schema.json breaks programs written against SCHEMA_BASE (a commit,
-# branch, or tag), for example by removing a property. Set ALLOW_BREAKING=1 for
-# an intended breaking change, which needs a new major version (minor before 1.0).
+# branch, or tag), for example by removing a property, or renames a package or
+# import path. Set ALLOW_BREAKING=1 for an intended breaking change, which needs
+# a new major version (minor before 1.0).
+PACKAGE_NAMES := {name, nodejs: .language.nodejs.packageName, python: .language.python.packageName, \
+	csharp: .language.csharp.rootNamespace, java: .language.java.basePackage, go: .language.go.importBasePath}
 SCHEMA_BASE ?= origin/main
 schema-compat: tools
 	@mkdir -p '$(BUILD_DIR)'
@@ -78,8 +81,8 @@ schema-compat: tools
 	if ! '$(PULUMI_DIR)/schema-tools' compare -p seaweedfs --old-path '$(BUILD_DIR)/schema-base.json' \
 		--new-path schema.json --json --summary | jq -e '.summary | length == 0' >/dev/null; then \
 		breaking=1; echo "schema.json has breaking changes against $(SCHEMA_BASE)"; fi; \
-	if ! diff <(jq -S .language '$(BUILD_DIR)/schema-base.json') <(jq -S .language schema.json); then \
-		breaking=1; echo "SDK package settings changed against $(SCHEMA_BASE), which renames packages"; fi; \
+	if ! diff <(jq -S '$(PACKAGE_NAMES)' '$(BUILD_DIR)/schema-base.json') <(jq -S '$(PACKAGE_NAMES)' schema.json); then \
+		breaking=1; echo "SDK package names changed against $(SCHEMA_BASE)"; fi; \
 	if [ -n "$$breaking" ]; then \
 		if [ '$(ALLOW_BREAKING)' = 1 ]; then echo "allowed by ALLOW_BREAKING=1"; else exit 1; fi; \
 	fi

@@ -2,8 +2,6 @@ name: Provider
 
 on:
   pull_request:
-    # labeled and unlabeled rerun the schema check when "breaking-change" changes.
-    types: [opened, synchronize, reopened, labeled, unlabeled]
   push:
     branches: [main]
   workflow_dispatch:
@@ -46,15 +44,6 @@ jobs:
           cache-dependency-path: '**/go.sum'
       - name: Regenerate schema and SDK with pinned tools
         run: make codegen-check
-      - name: Check schema.json for breaking changes
-        if: github.event_name == 'pull_request'
-        env:
-          BASE_REF: ${{ github.base_ref }}
-          # Label a pull request "breaking-change" to accept an intended break.
-          ALLOW_BREAKING: ${{ contains(github.event.pull_request.labels.*.name, 'breaking-change') && '1' || '' }}
-        run: |
-          git fetch --no-tags --depth=1 origin "$BASE_REF"
-          make schema-compat SCHEMA_BASE=FETCH_HEAD
 
   lifecycle:
     name: lifecycle (primary pinned release)

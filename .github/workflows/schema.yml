@@ -1,0 +1,32 @@
+name: Schema
+
+# Breaking-change check for schema.json against the pull request's base. It runs
+# on label changes too, so adding the "breaking-change" label to accept an
+# intended break reruns only this check.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: schema-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compat:
+    name: schema breaking changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare schema.json with the base branch
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          ALLOW_BREAKING: ${{ contains(github.event.pull_request.labels.*.name, 'breaking-change') && '1' || '' }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_REF"
+          make schema-compat SCHEMA_BASE=FETCH_HEAD ALLOW_BREAKING="$ALLOW_BREAKING"
