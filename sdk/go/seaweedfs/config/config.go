@@ -26,11 +26,6 @@ func GetEndpoint(ctx *pulumi.Context) string {
 	return config.Get(ctx, "seaweedfs:endpoint")
 }
 
-// URL of the IAM API. Defaults to `endpoint`, where the gateway serves its embedded IAM API. Only set this for a separate listener that enforces authentication.
-func GetIamEndpoint(ctx *pulumi.Context) string {
-	return config.Get(ctx, "seaweedfs:iamEndpoint")
-}
-
 // SigV4 signing region. Defaults to the `SEAWEEDFS_REGION` environment variable, then `us-east-1`.
 func GetRegion(ctx *pulumi.Context) string {
 	return config.Get(ctx, "seaweedfs:region")

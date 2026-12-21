@@ -49,10 +49,6 @@
         "type": "string",
         "description": "URL of the SeaweedFS S3 gateway, for example `https://s3.example.com`. Defaults to the `SEAWEEDFS_ENDPOINT` environment variable. Must not contain credentials, a path, or a query."
       },
-      "iamEndpoint": {
-        "type": "string",
-        "description": "URL of the IAM API. Defaults to `endpoint`, where the gateway serves its embedded IAM API. Only set this for a separate listener that enforces authentication."
-      },
       "region": {
         "type": "string",
         "description": "SigV4 signing region. Defaults to the `SEAWEEDFS_REGION` environment variable, then `us-east-1`."
@@ -83,10 +79,6 @@
         "type": "string",
         "description": "URL of the SeaweedFS S3 gateway, for example `https://s3.example.com`. Defaults to the `SEAWEEDFS_ENDPOINT` environment variable. Must not contain credentials, a path, or a query."
       },
-      "iamEndpoint": {
-        "type": "string",
-        "description": "URL of the IAM API. Defaults to `endpoint`, where the gateway serves its embedded IAM API. Only set this for a separate listener that enforces authentication."
-      },
       "region": {
         "type": "string",
         "description": "SigV4 signing region. Defaults to the `SEAWEEDFS_REGION` environment variable, then `us-east-1`."
@@ -114,10 +106,6 @@
       "endpoint": {
         "type": "string",
         "description": "URL of the SeaweedFS S3 gateway, for example `https://s3.example.com`. Defaults to the `SEAWEEDFS_ENDPOINT` environment variable. Must not contain credentials, a path, or a query."
-      },
-      "iamEndpoint": {
-        "type": "string",
-        "description": "URL of the IAM API. Defaults to `endpoint`, where the gateway serves its embedded IAM API. Only set this for a separate listener that enforces authentication."
       },
       "region": {
         "type": "string",

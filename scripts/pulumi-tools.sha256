@@ -1,0 +1,10 @@
+# SHA-256 of the pinned Pulumi CLI and YAML language host release assets.
+# Update together with PULUMI_VERSION and PULUMI_YAML_VERSION in the Makefile.
+82ac2d6d018695ee69b30f030382f677ac6975a649dc8a8b2b4cced3bbd1dcfb  pulumi-v3.282.0-darwin-arm64.tar.gz
+640483c5da552cce31e16342ed6ffcfae0dad330c44fefa1141fdfc99668cf19  pulumi-v3.282.0-darwin-x64.tar.gz
+c8984998410f081d75461963a3020f0cfaf71bb0da05f2f400d65f47d23ef13e  pulumi-v3.282.0-linux-arm64.tar.gz
+6168fab330f12ffc33db930d171a83f85059d959ad20c9931a4d14755c4f3f3b  pulumi-v3.282.0-linux-x64.tar.gz
+65f9a857f00bb678072755c2c969b1c39235a06156e68e6e5b1a52b052ce354d  pulumi-language-yaml-v1.41.0-darwin-amd64.tar.gz
+06c737cb80ee3d812f6847fcee228d0216299298673167363e10db4c585eea2d  pulumi-language-yaml-v1.41.0-darwin-arm64.tar.gz
+bcf5f95b661b8c0f75bbbb9c59c3b5c2d7e1007806bcfb1acf5d1b1976d83589  pulumi-language-yaml-v1.41.0-linux-amd64.tar.gz
+f788bb75e627dadc6b5d76832a41719feaa4d2cc2704ecb7a41409aaf324232b  pulumi-language-yaml-v1.41.0-linux-arm64.tar.gz

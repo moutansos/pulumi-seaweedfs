@@ -123,8 +123,9 @@ func ClassOf(err error) Class {
 // IsNotFound reports whether err is a confirmed absence.
 func IsNotFound(err error) bool { return ClassOf(err) == ClassNotFound }
 
-// classify wraps err from operation op. It returns nil for a nil err.
-func classify(op string, err error) error {
+// classify wraps err from operation op, called with ctx. It returns nil for a
+// nil err.
+func classify(ctx context.Context, op string, err error) error {
 	if err == nil {
 		return nil
 	}
@@ -137,16 +138,18 @@ func classify(op string, err error) error {
 	if errors.As(err, &ae) {
 		e.Code = ae.ErrorCode()
 	}
-	e.Class = classOf(err, e.Code, e.Status, message(err))
+	e.Class = classOf(ctx, err, e.Code, e.Status, message(err))
 	return e
 }
 
-func classOf(err error, code string, status int, msg string) Class {
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		// A request deadline from the HTTP client also lands here; treat it as
-		// a server-side failure only if the caller's context is still live,
-		// which callers check separately.
+func classOf(ctx context.Context, err error, code string, status int, msg string) Class {
+	if ctx.Err() != nil {
 		return ClassCanceled
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		// The caller's context is live, so the HTTP client's own request or
+		// dial timeout fired: the gateway did not answer in time.
+		return ClassServer
 	}
 	switch code {
 	case "NoSuchEntity", "NoSuchBucket", "NoSuchKey", "NoSuchUpload":

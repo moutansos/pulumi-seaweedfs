@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -90,6 +91,16 @@ func TestNormalizeCredentialPairs(t *testing.T) {
 	}
 }
 
+func TestNormalizeRegion(t *testing.T) {
+	for region, ok := range map[string]bool{"us-east-1": true, "garage": true, "eu west": false, "a/b": false, "-x": false} {
+		s := valid()
+		s.Region = region
+		if _, err := s.Normalize(); (err == nil) != ok {
+			t.Errorf("region %q: got %v", region, err)
+		}
+	}
+}
+
 func TestNormalizeIAMEndpoint(t *testing.T) {
 	s := valid()
 	s.IAMEndpoint = "http://iam.example.com"
@@ -138,12 +149,14 @@ func TestClassify(t *testing.T) {
 		{apiErr("ServiceFailure", "", 500), ClassServer},
 		{apiErr("", "", 503), ClassServer},
 		{apiErr("InvalidAction", "", 404), ClassUnsupported},
-		{context.Canceled, ClassCanceled},
-		{context.DeadlineExceeded, ClassCanceled},
+		// With a live caller context, a deadline is the HTTP client's timeout.
+		{context.DeadlineExceeded, ClassServer},
+		{&url.Error{Op: "Get", URL: "https://x", Err: context.DeadlineExceeded}, ClassServer},
 		{errors.New("something else"), ClassUnknown},
 	}
+	ctx := context.Background()
 	for _, tc := range cases {
-		err := classify("Op", tc.err)
+		err := classify(ctx, "Op", tc.err)
 		if got := ClassOf(err); got != tc.want {
 			t.Errorf("%v: got %s, want %s", tc.err, got, tc.want)
 		}
@@ -151,17 +164,25 @@ func TestClassify(t *testing.T) {
 			t.Errorf("%v: classified error does not wrap the original", tc.err)
 		}
 	}
-	if classify("Op", nil) != nil {
+	if classify(ctx, "Op", nil) != nil {
 		t.Error("classify(nil) must be nil")
+	}
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	for _, err := range []error{context.Canceled, context.DeadlineExceeded, apiErr("", "", 503)} {
+		if got := ClassOf(classify(canceled, "Op", err)); got != ClassCanceled {
+			t.Errorf("%v with an ended caller context: got %s, want canceled", err, got)
+		}
 	}
 }
 
 func TestErrorMessages(t *testing.T) {
-	err := classify("PutUserPolicy", apiErr("AccessDenied", "IAM write operations are disabled on this server", 403))
+	ctx := context.Background()
+	err := classify(ctx, "PutUserPolicy", apiErr("AccessDenied", "IAM write operations are disabled on this server", 403))
 	if !strings.Contains(err.Error(), "-s3.iam.readOnly=false") {
 		t.Errorf("read-only hint missing: %v", err)
 	}
-	err = classify("HeadBucket", apiErr("NotFound", "", 404))
+	err = classify(ctx, "HeadBucket", apiErr("NotFound", "", 404))
 	if got := err.Error(); got != "HeadBucket: NotFound (HTTP 404)" {
 		t.Errorf("got %q", got)
 	}
@@ -170,7 +191,7 @@ func TestErrorMessages(t *testing.T) {
 func TestValidateBucketName(t *testing.T) {
 	ok := []string{"abc", "my-bucket", "my.bucket.1", strings.Repeat("a", 63), "1bucket"}
 	bad := []string{"ab", strings.Repeat("a", 64), "Upper", "under_score", "-start", "end-", ".start", "a..b", "a.-b", "a-.b",
-		"192.168.1.1", "xn--abc", "sthree-x", "x-s3alias", "x--ol-s3", "sp ace", "slash/x"}
+		"192.168.1.1", "filemeta", "xn--abc", "sthree-x", "x-s3alias", "x--ol-s3", "sp ace", "slash/x"}
 	for _, n := range ok {
 		if err := ValidateBucketName(n); err != nil {
 			t.Errorf("%q: %v", n, err)

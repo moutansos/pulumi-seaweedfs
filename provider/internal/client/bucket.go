@@ -32,6 +32,8 @@ func ValidateBucketName(name string) error {
 		return fmt.Errorf("bucket name %q must not start with a reserved prefix (xn--, sthree-)", name)
 	case strings.HasSuffix(name, "-s3alias"), strings.HasSuffix(name, "--ol-s3"):
 		return fmt.Errorf("bucket name %q must not end with a reserved suffix (-s3alias, --ol-s3)", name)
+	case name == "filemeta":
+		return fmt.Errorf("bucket name %q is reserved by SeaweedFS", name)
 	}
 	return nil
 }
@@ -44,7 +46,7 @@ func (c *Client) CreateBucket(ctx context.Context, name string) error {
 		return err
 	}
 	_, err := c.s3.CreateBucket(ctx, &s3.CreateBucketInput{Bucket: aws.String(name)}, noRetry)
-	return classify("CreateBucket", err)
+	return classify(ctx, "CreateBucket", err)
 }
 
 // BucketExists reports whether the bucket exists. Only a confirmed 404 is
@@ -54,7 +56,7 @@ func (c *Client) BucketExists(ctx context.Context, name string) (bool, error) {
 		return false, err
 	}
 	_, err := c.s3.HeadBucket(ctx, &s3.HeadBucketInput{Bucket: aws.String(name)})
-	if err = classify("HeadBucket", err); err != nil {
+	if err = classify(ctx, "HeadBucket", err); err != nil {
 		if IsNotFound(err) {
 			return false, nil
 		}
@@ -97,7 +99,7 @@ func (c *Client) Contents(ctx context.Context, name string) (BucketContents, err
 	var out BucketContents
 	objs, err := c.s3.ListObjectsV2(ctx, &s3.ListObjectsV2Input{Bucket: aws.String(name), MaxKeys: aws.Int32(1)})
 	if err != nil {
-		return out, classify("ListObjectsV2", err)
+		return out, classify(ctx, "ListObjectsV2", err)
 	}
 	out.Objects = len(objs.Contents) > 0
 	if !out.Objects {
@@ -105,13 +107,13 @@ func (c *Client) Contents(ctx context.Context, name string) (BucketContents, err
 		// noncurrent versions and delete markers when there are none.
 		vers, err := c.s3.ListObjectVersions(ctx, &s3.ListObjectVersionsInput{Bucket: aws.String(name), MaxKeys: aws.Int32(1)})
 		if err != nil {
-			return out, classify("ListObjectVersions", err)
+			return out, classify(ctx, "ListObjectVersions", err)
 		}
 		out.Versions = len(vers.Versions) > 0 || len(vers.DeleteMarkers) > 0
 	}
 	ups, err := c.s3.ListMultipartUploads(ctx, &s3.ListMultipartUploadsInput{Bucket: aws.String(name), MaxUploads: aws.Int32(1)})
 	if err != nil {
-		return out, classify("ListMultipartUploads", err)
+		return out, classify(ctx, "ListMultipartUploads", err)
 	}
 	out.PendingUploads = len(ups.Uploads) > 0
 	return out, nil
@@ -124,7 +126,7 @@ func (c *Client) DeleteBucket(ctx context.Context, name string) error {
 		return err
 	}
 	_, err := c.s3.DeleteBucket(ctx, &s3.DeleteBucketInput{Bucket: aws.String(name)})
-	if err = classify("DeleteBucket", err); IsNotFound(err) {
+	if err = classify(ctx, "DeleteBucket", err); IsNotFound(err) {
 		return nil
 	}
 	return err

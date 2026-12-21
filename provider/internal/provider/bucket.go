@@ -58,7 +58,9 @@ func (b *BucketState) Annotate(a infer.Annotator) {
 func bucketArn(name string) string { return "arn:aws:s3:::" + name }
 
 func importHint(name string) string {
-	return fmt.Sprintf("to manage the existing bucket, import it: pulumi import %s <resource name> %s", bucketToken, name)
+	return fmt.Sprintf("to manage the existing bucket, import it: pulumi import %s <resource name> %s. "+
+		"If this stack already manages it and the bucket is being replaced under the same name, "+
+		"use the deleteBeforeReplace resource option", bucketToken, name)
 }
 
 func (*Bucket) Check(ctx context.Context, req infer.CheckRequest) (infer.CheckResponse[BucketArgs], error) {

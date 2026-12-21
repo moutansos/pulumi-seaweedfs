@@ -18,8 +18,6 @@ type Provider struct {
 	AccessKeyId pulumi.StringPtrOutput `pulumi:"accessKeyId"`
 	// URL of the SeaweedFS S3 gateway, for example `https://s3.example.com`. Defaults to the `SEAWEEDFS_ENDPOINT` environment variable. Must not contain credentials, a path, or a query.
 	Endpoint pulumi.StringPtrOutput `pulumi:"endpoint"`
-	// URL of the IAM API. Defaults to `endpoint`, where the gateway serves its embedded IAM API. Only set this for a separate listener that enforces authentication.
-	IamEndpoint pulumi.StringPtrOutput `pulumi:"iamEndpoint"`
 	// SigV4 signing region. Defaults to the `SEAWEEDFS_REGION` environment variable, then `us-east-1`.
 	Region pulumi.StringPtrOutput `pulumi:"region"`
 	// Secret access key of a gateway administrator. Defaults to the `SEAWEEDFS_SECRET_ACCESS_KEY` environment variable. Set it together with `accessKeyId`, or set neither.
@@ -60,8 +58,6 @@ type providerArgs struct {
 	AllowHttp *bool `pulumi:"allowHttp"`
 	// URL of the SeaweedFS S3 gateway, for example `https://s3.example.com`. Defaults to the `SEAWEEDFS_ENDPOINT` environment variable. Must not contain credentials, a path, or a query.
 	Endpoint *string `pulumi:"endpoint"`
-	// URL of the IAM API. Defaults to `endpoint`, where the gateway serves its embedded IAM API. Only set this for a separate listener that enforces authentication.
-	IamEndpoint *string `pulumi:"iamEndpoint"`
 	// SigV4 signing region. Defaults to the `SEAWEEDFS_REGION` environment variable, then `us-east-1`.
 	Region *string `pulumi:"region"`
 	// Timeout for each HTTP request to the gateway, in seconds. Defaults to 30.
@@ -78,8 +74,6 @@ type ProviderArgs struct {
 	AllowHttp pulumi.BoolPtrInput
 	// URL of the SeaweedFS S3 gateway, for example `https://s3.example.com`. Defaults to the `SEAWEEDFS_ENDPOINT` environment variable. Must not contain credentials, a path, or a query.
 	Endpoint pulumi.StringPtrInput
-	// URL of the IAM API. Defaults to `endpoint`, where the gateway serves its embedded IAM API. Only set this for a separate listener that enforces authentication.
-	IamEndpoint pulumi.StringPtrInput
 	// SigV4 signing region. Defaults to the `SEAWEEDFS_REGION` environment variable, then `us-east-1`.
 	Region pulumi.StringPtrInput
 	// Timeout for each HTTP request to the gateway, in seconds. Defaults to 30.
@@ -133,11 +127,6 @@ func (o ProviderOutput) AccessKeyId() pulumi.StringPtrOutput {
 // URL of the SeaweedFS S3 gateway, for example `https://s3.example.com`. Defaults to the `SEAWEEDFS_ENDPOINT` environment variable. Must not contain credentials, a path, or a query.
 func (o ProviderOutput) Endpoint() pulumi.StringPtrOutput {
 	return o.ApplyT(func(v *Provider) pulumi.StringPtrOutput { return v.Endpoint }).(pulumi.StringPtrOutput)
-}
-
-// URL of the IAM API. Defaults to `endpoint`, where the gateway serves its embedded IAM API. Only set this for a separate listener that enforces authentication.
-func (o ProviderOutput) IamEndpoint() pulumi.StringPtrOutput {
-	return o.ApplyT(func(v *Provider) pulumi.StringPtrOutput { return v.IamEndpoint }).(pulumi.StringPtrOutput)
 }
 
 // SigV4 signing region. Defaults to the `SEAWEEDFS_REGION` environment variable, then `us-east-1`.

@@ -22,7 +22,6 @@ const (
 // Config is the provider configuration.
 type Config struct {
 	Endpoint              string `pulumi:"endpoint,optional"`
-	IAMEndpoint           string `pulumi:"iamEndpoint,optional"`
 	Region                string `pulumi:"region,optional"`
 	AccessKeyID           string `pulumi:"accessKeyId,optional" provider:"secret"`
 	SecretAccessKey       string `pulumi:"secretAccessKey,optional" provider:"secret"`
@@ -40,8 +39,6 @@ var (
 func (c *Config) Annotate(a infer.Annotator) {
 	a.Describe(&c.Endpoint, "URL of the SeaweedFS S3 gateway, for example `https://s3.example.com`. "+
 		"Defaults to the `"+EnvEndpoint+"` environment variable. Must not contain credentials, a path, or a query.")
-	a.Describe(&c.IAMEndpoint, "URL of the IAM API. Defaults to `endpoint`, where the gateway serves its embedded IAM API. "+
-		"Only set this for a separate listener that enforces authentication.")
 	a.Describe(&c.Region, "SigV4 signing region. Defaults to the `"+EnvRegion+"` environment variable, then `"+client.DefaultRegion+"`.")
 	a.Describe(&c.AccessKeyID, "Access key ID of a gateway administrator. Defaults to the `"+EnvAccessKeyID+"` environment variable. "+
 		"Set it together with `secretAccessKey`, or set neither.")
@@ -71,10 +68,9 @@ func (c *Config) Configure(ctx context.Context) error {
 
 func (c *Config) settings(getenv func(string) string) (client.Settings, error) {
 	s := client.Settings{
-		Endpoint:    c.Endpoint,
-		IAMEndpoint: c.IAMEndpoint,
-		Region:      c.Region,
-		AllowHTTP:   c.AllowHTTP,
+		Endpoint:  c.Endpoint,
+		Region:    c.Region,
+		AllowHTTP: c.AllowHTTP,
 	}
 	if s.Endpoint == "" {
 		s.Endpoint = getenv(EnvEndpoint)
@@ -91,7 +87,7 @@ func (c *Config) settings(getenv func(string) string) (client.Settings, error) {
 		}
 	}
 	if c.RequestTimeoutSeconds < 0 {
-		return s, fmt.Errorf("requestTimeoutSeconds must be positive")
+		return s, fmt.Errorf("requestTimeoutSeconds must not be negative")
 	}
 	s.RequestTimeout = time.Duration(c.RequestTimeoutSeconds) * time.Second
 	return s.Normalize()

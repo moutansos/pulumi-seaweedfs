@@ -11,6 +11,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/iam"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 
 	"github.com/moutansos/pulumi-seaweedfs/tests/fixture"
 )
@@ -60,6 +61,7 @@ func TestBucket(t *testing.T) {
 		if got := s.output("arn"); got != "arn:aws:s3:::"+name {
 			t.Errorf("arn = %q", got)
 		}
+		assertPrivate(t, gw, name)
 
 		s.must("preview", "--expect-no-changes")
 		s.must("up", "--yes", "--expect-no-changes")
@@ -136,6 +138,38 @@ func TestBucket(t *testing.T) {
 		if _, err := admin.AbortMultipartUpload(ctx, &s3.AbortMultipartUploadInput{Bucket: aws.String(name), Key: aws.String("pending"), UploadId: up.UploadId}); err != nil {
 			t.Fatal(err)
 		}
+
+		// A versioned bucket whose only object was deleted still holds the old
+		// version and a delete marker.
+		if _, err := admin.PutBucketVersioning(ctx, &s3.PutBucketVersioningInput{Bucket: aws.String(name),
+			VersioningConfiguration: &types.VersioningConfiguration{Status: types.BucketVersioningStatusEnabled}}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := admin.PutObject(ctx, &s3.PutObjectInput{Bucket: aws.String(name), Key: aws.String("v"), Body: strings.NewReader("old")}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := admin.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: aws.String(name), Key: aws.String("v")}); err != nil {
+			t.Fatal(err)
+		}
+		out = s.fails("destroy", "--yes", "--skip-preview")
+		wantContains(t, out, "object versions or delete markers")
+		vers, err := admin.ListObjectVersions(ctx, &s3.ListObjectVersionsInput{Bucket: aws.String(name)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(vers.Versions) == 0 || len(vers.DeleteMarkers) == 0 {
+			t.Fatalf("failed destroy changed versions: %d versions, %d delete markers", len(vers.Versions), len(vers.DeleteMarkers))
+		}
+		for _, v := range vers.Versions {
+			if _, err := admin.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: aws.String(name), Key: v.Key, VersionId: v.VersionId}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, m := range vers.DeleteMarkers {
+			if _, err := admin.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: aws.String(name), Key: m.Key, VersionId: m.VersionId}); err != nil {
+				t.Fatal(err)
+			}
+		}
 		s.must("destroy", "--yes", "--skip-preview")
 		if bucketExists(t, gw, name) {
 			t.Fatal("destroy of an empty bucket left it in place")
@@ -198,20 +232,9 @@ func TestBucket(t *testing.T) {
 		s.up()
 
 		// A user with no policies may authenticate but not act.
-		user := fixture.RandomName("pl-", 8)
-		iamc := fixture.IAMClient(gw.Endpoint, fixture.DefaultRegion, fixture.Credentials{
-			AccessKeyID: gw.AdminAccessKeyID, SecretAccessKey: gw.AdminSecretAccessKey,
-		})
-		if _, err := iamc.CreateUser(t.Context(), &iam.CreateUserInput{UserName: aws.String(user)}); err != nil {
-			t.Fatal(err)
-		}
-		key, err := iamc.CreateAccessKey(t.Context(), &iam.CreateAccessKeyInput{UserName: aws.String(user)})
-		if err != nil {
-			t.Fatal(err)
-		}
-		gw.AddSecret(*key.AccessKey.SecretAccessKey)
-		s.setSecretConfig("seaweedfs:accessKeyId", *key.AccessKey.AccessKeyId)
-		s.setSecretConfig("seaweedfs:secretAccessKey", *key.AccessKey.SecretAccessKey)
+		key := newUser(t, gw, "")
+		s.setSecretConfig("seaweedfs:accessKeyId", key.AccessKeyID)
+		s.setSecretConfig("seaweedfs:secretAccessKey", key.SecretAccessKey)
 
 		// Refresh must fail and keep the bucket rather than treat denial as absence.
 		// --run-program makes refresh use the new configuration instead of the
@@ -239,8 +262,39 @@ func TestBucket(t *testing.T) {
 		out = s.fails("refresh", "--yes", "--run-program")
 		wantContains(t, out, "SignatureDoesNotMatch", "Check the provider's accessKeyId and secretAccessKey")
 
+		// destroy uses the provider configuration saved in state, which the
+		// failed update above left with the unprivileged key. Restoring the
+		// administrator takes an update first, as docs/provider.md describes.
 		s.setSecretConfig("seaweedfs:secretAccessKey", gw.AdminSecretAccessKey)
 		s.must("config", "set", "bucketName", name)
+		s.up()
+		if !bucketExists(t, gw, name) {
+			t.Fatal("restoring credentials replaced the bucket")
+		}
+		s.must("destroy", "--yes", "--skip-preview")
+	})
+
+	t.Run("ProviderConfigChange", func(t *testing.T) {
+		name := fixture.RandomName("pl-", 12)
+		s := bucketStack(t, gw, name)
+		s.up()
+
+		// Rotate to a second administrator and change the timeout. The
+		// provider is updated in place; the bucket is untouched.
+		key := newUser(t, gw, `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:*"],"Resource":["*"]}]}`)
+		s.setSecretConfig("seaweedfs:accessKeyId", key.AccessKeyID)
+		s.setSecretConfig("seaweedfs:secretAccessKey", key.SecretAccessKey)
+		s.must("config", "set", "seaweedfs:requestTimeoutSeconds", "45")
+		out := s.must("preview", "--diff")
+		if strings.Contains(out, "replace") {
+			t.Fatalf("provider configuration change plans a replacement:\n%s", gw.Redact(out))
+		}
+		out = s.up()
+		if strings.Contains(out, "replac") || !bucketExists(t, gw, name) {
+			t.Fatalf("provider configuration change replaced the bucket:\n%s", gw.Redact(out))
+		}
+		s.must("preview", "--expect-no-changes")
+		s.must("refresh", "--yes", "--expect-no-changes")
 		s.must("destroy", "--yes", "--skip-preview")
 	})
 
@@ -258,6 +312,13 @@ func TestBucket(t *testing.T) {
 		s.must("config", "rm", "seaweedfs:accessKeyId")
 		s.must("config", "rm", "seaweedfs:secretAccessKey")
 		s.setEnv("SEAWEEDFS_ENDPOINT=" + gw.Endpoint)
+
+		// AWS variables are never a fallback, even when they hold working
+		// credentials, and never redirect requests.
+		s.setEnv("AWS_ACCESS_KEY_ID="+gw.AdminAccessKeyID, "AWS_SECRET_ACCESS_KEY="+gw.AdminSecretAccessKey,
+			"AWS_ENDPOINT_URL=http://127.0.0.1:9", "AWS_ENDPOINT_URL_S3=http://127.0.0.1:9", "AWS_REGION=eu-west-1")
+		wantContains(t, s.fails("preview"), "credentials are required")
+
 		s.setEnv("SEAWEEDFS_ACCESS_KEY_ID=" + gw.AdminAccessKeyID)
 		wantContains(t, s.fails("preview"), "must be set together")
 		s.setEnv("SEAWEEDFS_SECRET_ACCESS_KEY=" + gw.AdminSecretAccessKey)
@@ -403,5 +464,55 @@ func assertObject(t *testing.T, c *s3.Client, bucket, key, want string) {
 	got, err := io.ReadAll(obj.Body)
 	if err != nil || string(got) != want {
 		t.Fatalf("object %s/%s = %q, %v; want %q", bucket, key, got, err, want)
+	}
+}
+
+// newUser creates a gateway user with an optional inline policy and returns a
+// new access key for it.
+func newUser(t *testing.T, gw *fixture.Gateway, policy string) fixture.Credentials {
+	t.Helper()
+	ctx := t.Context()
+	iamc := fixture.IAMClient(gw.Endpoint, fixture.DefaultRegion, fixture.Credentials{
+		AccessKeyID: gw.AdminAccessKeyID, SecretAccessKey: gw.AdminSecretAccessKey,
+	})
+	user := fixture.RandomName("pl-", 8)
+	if _, err := iamc.CreateUser(ctx, &iam.CreateUserInput{UserName: aws.String(user)}); err != nil {
+		t.Fatal(err)
+	}
+	if policy != "" {
+		if _, err := iamc.PutUserPolicy(ctx, &iam.PutUserPolicyInput{UserName: aws.String(user),
+			PolicyName: aws.String("test"), PolicyDocument: aws.String(policy)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	key, err := iamc.CreateAccessKey(ctx, &iam.CreateAccessKeyInput{UserName: aws.String(user)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gw.AddSecret(*key.AccessKey.SecretAccessKey)
+	return fixture.Credentials{AccessKeyID: *key.AccessKey.AccessKeyId, SecretAccessKey: *key.AccessKey.SecretAccessKey}
+}
+
+// assertPrivate checks that only the owner is granted access and that
+// anonymous requests are refused.
+func assertPrivate(t *testing.T, gw *fixture.Gateway, name string) {
+	t.Helper()
+	acl, err := adminS3(gw).GetBucketAcl(t.Context(), &s3.GetBucketAclInput{Bucket: aws.String(name)})
+	if err != nil {
+		t.Fatalf("GetBucketAcl: %v", err)
+	}
+	for _, g := range acl.Grants {
+		if g.Grantee == nil || g.Grantee.Type != types.TypeCanonicalUser || acl.Owner == nil ||
+			aws.ToString(g.Grantee.ID) != aws.ToString(acl.Owner.ID) || g.Permission != types.PermissionFullControl {
+			t.Errorf("bucket grants access beyond its owner: %+v", g)
+		}
+	}
+	resp, err := fixture.RestrictedHTTPClient(gw.Endpoint).Get(gw.Endpoint + "/" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 403 {
+		t.Errorf("anonymous ListObjects: HTTP %d, want 403", resp.StatusCode)
 	}
 }

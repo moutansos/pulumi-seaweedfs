@@ -53,5 +53,31 @@ func New() (p.Provider, error) {
 		}
 		return configure(ctx, req)
 	}
+	diffConfig := prov.DiffConfig
+	prov.DiffConfig = func(ctx context.Context, req p.DiffRequest) (p.DiffResponse, error) {
+		resp, err := diffConfig(ctx, req)
+		return inPlace(resp), err
+	}
 	return prov, nil
+}
+
+// inPlace turns provider replacements into in-place updates. infer replaces
+// the provider on any configuration change, and Pulumi then replaces every
+// resource the provider manages. Rotating credentials or changing a timeout
+// must not recreate buckets or keys. Pointing a provider at another gateway is
+// not a migration either; it needs imports or state moves.
+func inPlace(resp p.DiffResponse) p.DiffResponse {
+	resp.DeleteBeforeReplace = false
+	for k, d := range resp.DetailedDiff {
+		switch d.Kind {
+		case p.AddReplace:
+			d.Kind = p.Add
+		case p.DeleteReplace:
+			d.Kind = p.Delete
+		case p.UpdateReplace:
+			d.Kind = p.Update
+		}
+		resp.DetailedDiff[k] = d
+	}
+	return resp
 }

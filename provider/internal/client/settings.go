@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -19,6 +20,9 @@ const DefaultRegion = "us-east-1"
 
 // DefaultRequestTimeout bounds a single HTTP request, including retries' individual attempts.
 const DefaultRequestTimeout = 30 * time.Second
+
+// regionPattern is the host-label rule the AWS SDK applies to signing regions.
+var regionPattern = regexp.MustCompile(`^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$`)
 
 // Settings configure a Client. They are scoped to one provider instance.
 type Settings struct {
@@ -59,6 +63,8 @@ func (s Settings) Normalize() (Settings, error) {
 	}
 	if s.Region == "" {
 		s.Region = DefaultRegion
+	} else if !regionPattern.MatchString(s.Region) {
+		errs = append(errs, fmt.Errorf("region %q must be letters, digits, and hyphens, like us-east-1", s.Region))
 	}
 	switch {
 	case s.AccessKeyID == "" && s.SecretAccessKey == "":
@@ -72,7 +78,7 @@ func (s Settings) Normalize() (Settings, error) {
 		s.RequestTimeout = DefaultRequestTimeout
 	}
 	if s.RequestTimeout < 0 {
-		errs = append(errs, errors.New("request timeout must be positive"))
+		errs = append(errs, errors.New("request timeout must not be negative"))
 	}
 	if s.MaxAttempts == 0 {
 		s.MaxAttempts = 4

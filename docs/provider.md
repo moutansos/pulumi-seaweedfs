@@ -8,10 +8,9 @@ The provider is not published yet. To try it, build it from this repository (see
 | Key | Environment variable | Default | Notes |
 | --- | --- | --- | --- |
 | `seaweedfs:endpoint` | `SEAWEEDFS_ENDPOINT` | none (required) | S3 gateway URL, for example `https://s3.example.com`. No credentials, path, query, or fragment. |
-| `seaweedfs:region` | `SEAWEEDFS_REGION` | `us-east-1` | SigV4 signing region. The gateway does not check it. |
+| `seaweedfs:region` | `SEAWEEDFS_REGION` | `us-east-1` | SigV4 signing region: letters, digits, and hyphens. The gateway does not check it. |
 | `seaweedfs:accessKeyId` | `SEAWEEDFS_ACCESS_KEY_ID` | none (required) | Secret. Set together with `secretAccessKey`. |
 | `seaweedfs:secretAccessKey` | `SEAWEEDFS_SECRET_ACCESS_KEY` | none (required) | Secret. Set together with `accessKeyId`. |
-| `seaweedfs:iamEndpoint` | none | `endpoint` | IAM API URL. Reserved for IAM resources. The separate IAM listener (`weed server -iam`) is [not supported](compatibility.md#unsupported-separate-iam-listener). |
 | `seaweedfs:allowHttp` | none | `false` | Permit `http://` endpoints. Credentials then cross the network unencrypted. Use only in isolated development environments. |
 | `seaweedfs:requestTimeoutSeconds` | none | `30` | Timeout for each HTTP request. |
 
@@ -25,11 +24,15 @@ Explicit configuration takes precedence over environment variables. Credentials 
 come as a pair from one source: if either key is configured explicitly, both must be, and
 the environment is not consulted for the other. An incomplete pair is an error.
 
-The provider never uses AWS environment variables, shared AWS configuration files, or
-instance metadata. Each provider instance has its own client, so a stack can use several
-explicit providers with different endpoints and credentials. It honors the standard
-`HTTPS_PROXY` and `NO_PROXY` variables. TLS certificates are always verified. Redirects
-are never followed.
+The provider never uses AWS environment variables (credentials, region, or
+`AWS_ENDPOINT_URL*`), shared AWS configuration files, or instance metadata. Each provider
+instance has its own client, so a stack can use several explicit providers with different
+endpoints and credentials. Redirects are never followed.
+
+Proxies come from the standard `HTTPS_PROXY`, `HTTP_PROXY` (for `allowHttp` endpoints),
+and `NO_PROXY` variables. TLS certificates are always verified against the system trust
+store. For a private certificate authority, point `SSL_CERT_FILE` or `SSL_CERT_DIR` at its
+certificate (Linux and other Unix systems; macOS and Windows use the system store).
 
 ### Connection check
 
@@ -47,11 +50,20 @@ When provider configuration is not known during preview (for example, an endpoin
 from another resource's output), preview skips the gateway checks described below.
 `up` then runs with the resolved values.
 
-### Changing provider credentials
+### Changing provider configuration
 
-`pulumi refresh` configures each provider from the inputs saved in state by the last
-update, not from the current stack configuration. After rotating the provider's
-credentials, run `pulumi up` first, or use `pulumi refresh --run-program`.
+Configuration changes update the provider in place and never replace the resources it
+manages, so rotating credentials or changing a timeout leaves buckets untouched.
+
+`pulumi refresh` and `pulumi destroy` configure each provider from the inputs saved in
+state by the last update, not from the current stack configuration. After rotating the
+provider's credentials, run `pulumi up` before retiring the old key, or use
+`pulumi refresh --run-program`.
+
+Changing `endpoint` to a different gateway is not a migration. The provider then looks
+for the stack's buckets on the new gateway: refresh drops the ones it cannot find, and
+the next update creates them empty there. To move resources between gateways, use
+`pulumi state` commands and imports.
 
 ## Required permissions
 
@@ -93,6 +105,11 @@ Behavior:
   versions or delete markers, or incomplete multipart uploads. SeaweedFS discards
   incomplete uploads when it deletes a bucket, so they count as content. The provider
   never empties a bucket. A bucket that is already gone counts as deleted.
+
+  The check and the deletion are separate requests. An object written between them makes
+  the deletion fail (`BucketNotEmpty`). A multipart upload started between them is
+  discarded with the bucket, because the gateway does not refuse to delete a bucket with
+  pending uploads. Stop writers before destroying a bucket.
 
 To keep a bucket even if its resource is removed from the program, use the `protect` or
 `retainOnDelete` resource options.

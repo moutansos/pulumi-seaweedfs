@@ -175,6 +175,43 @@ func TestInvalidConfigurationFails(t *testing.T) {
 	}
 }
 
+// Changing provider configuration must update the provider in place. A
+// replacement would make Pulumi replace every resource the provider manages.
+func TestConfigChangesNeverReplaceTheProvider(t *testing.T) {
+	s := server(t)
+	cfg := func(key, secret string, timeout float64, endpoint string) property.Map {
+		return property.NewMap(map[string]property.Value{
+			"endpoint":              property.New(endpoint),
+			"accessKeyId":           property.New(key).WithSecret(true),
+			"secretAccessKey":       property.New(secret).WithSecret(true),
+			"requestTimeoutSeconds": property.New(timeout),
+		})
+	}
+	old := cfg("K1", "S1", 30, "https://a.example.com")
+	for name, news := range map[string]property.Map{
+		"credentials": cfg("K2", "S2", 30, "https://a.example.com"),
+		"timeout":     cfg("K1", "S1", 45, "https://a.example.com"),
+		"endpoint":    cfg("K1", "S1", 30, "https://b.example.com"),
+		"removed":     property.NewMap(map[string]property.Value{"endpoint": property.New("https://a.example.com")}),
+	} {
+		resp, err := s.DiffConfig(p.DiffRequest{Urn: "urn:pulumi:test::test::pulumi:providers:seaweedfs::default", State: old, Inputs: news})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if !resp.HasChanges {
+			t.Errorf("%s: no changes reported", name)
+		}
+		for k, d := range resp.DetailedDiff {
+			if strings.Contains(string(d.Kind), "replace") {
+				t.Errorf("%s: %s would replace the provider (%s)", name, k, d.Kind)
+			}
+		}
+		if resp.DeleteBeforeReplace {
+			t.Errorf("%s: deleteBeforeReplace set", name)
+		}
+	}
+}
+
 func TestSchemaSecretsAndTokens(t *testing.T) {
 	s := server(t)
 	resp, err := s.GetSchema(p.GetSchemaRequest{})
@@ -202,7 +239,7 @@ func TestSchemaSecretsAndTokens(t *testing.T) {
 			t.Errorf("config %s is not secret", k)
 		}
 	}
-	for _, k := range []string{"endpoint", "region", "iamEndpoint", "allowHttp"} {
+	for _, k := range []string{"endpoint", "region", "allowHttp", "requestTimeoutSeconds"} {
 		if _, ok := schema.Config.Variables[k]; !ok {
 			t.Errorf("config %s missing", k)
 		}

@@ -10,7 +10,7 @@ import (
 )
 
 // Version is set at build time with -ldflags "-X main.Version=<semver>".
-var Version = "0.0.1-dev"
+var Version = "0.0.1-alpha.0"
 
 func main() {
 	prov, err := provider.New()
