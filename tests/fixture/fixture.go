@@ -97,13 +97,15 @@ var RunID = RandomName("", 10)
 var registry = struct {
 	sync.Mutex
 	names map[string]struct{}
-}{names: map[string]struct{}{}}
+	kept  map[string]struct{} // kept by SEAWEEDFS_FIXTURE_KEEP; spared on normal exit
+}{names: map[string]struct{}{}, kept: map[string]struct{}{}}
 
 // lifecycle tracks docker commands that create or start containers, so that
 // shutdown can wait for them before removing what they made.
 var lifecycle = struct {
 	sync.Mutex
 	inflight     sync.WaitGroup
+	active       int
 	shuttingDown bool
 	ctx          context.Context
 	cancel       context.CancelFunc
@@ -122,7 +124,13 @@ func beginLifecycle() (context.Context, func(), error) {
 		return nil, nil, errors.New("fixture: shutting down")
 	}
 	lifecycle.inflight.Add(1)
-	return lifecycle.ctx, lifecycle.inflight.Done, nil
+	lifecycle.active++
+	return lifecycle.ctx, func() {
+		lifecycle.Lock()
+		lifecycle.active--
+		lifecycle.Unlock()
+		lifecycle.inflight.Done()
+	}, nil
 }
 
 // Main runs the tests and removes every container this process started, even
@@ -136,7 +144,7 @@ func Main(m *testing.M) {
 	go func() {
 		sig := <-sigs
 		fmt.Fprintf(os.Stderr, "fixture: received %s, removing containers\n", sig)
-		removeAll()
+		removeAll(true)
 		code := 130
 		if sig == syscall.SIGTERM {
 			code = 143
@@ -149,13 +157,13 @@ func Main(m *testing.M) {
 			margin := min(15*time.Second, d/10)
 			time.AfterFunc(d-margin, func() {
 				fmt.Fprintln(os.Stderr, "fixture: test timeout is near, removing containers")
-				removeAll()
+				removeAll(true)
 			})
 		}
 	}
 
 	code := m.Run()
-	removeAll()
+	removeAll(false)
 	os.Exit(code)
 }
 
@@ -171,12 +179,21 @@ func unregister(name string) {
 	registry.Unlock()
 }
 
+func keep(name string) {
+	registry.Lock()
+	delete(registry.names, name)
+	registry.kept[name] = struct{}{}
+	registry.Unlock()
+}
+
 // removeAll stops new containers from being created, cancels and waits for
 // in-flight create and start commands, then removes every container that
-// carries this process's run label.
-func removeAll() {
+// carries this process's run label. On a normal exit (abort false) it spares
+// containers kept with SEAWEEDFS_FIXTURE_KEEP.
+func removeAll(abort bool) {
 	lifecycle.Lock()
 	lifecycle.shuttingDown = true
+	wasActive := lifecycle.active > 0
 	lifecycle.Unlock()
 	lifecycle.cancel()
 
@@ -190,26 +207,47 @@ func removeAll() {
 	case <-time.After(30 * time.Second):
 		fmt.Fprintln(os.Stderr, "fixture: docker commands still running after 30s; removing what exists")
 	}
-	// A create request the daemon received before its client was killed may
-	// still be completing.
-	time.Sleep(time.Second)
+	if wasActive {
+		// A create request the daemon received before its client was killed
+		// may still be completing.
+		time.Sleep(time.Second)
+	}
 
 	registry.Lock()
 	registry.names = map[string]struct{}{}
+	kept := registry.kept
 	registry.Unlock()
 
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	out, err := docker(ctx, nil, "ps", "--all", "--quiet", "--filter", "label="+RunLabel+"="+RunID)
+	out, err := docker(ctx, nil, "ps", "--all", "--filter", "label="+RunLabel+"="+RunID, "--format", "{{.ID}} {{.Names}}")
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fixture: list containers: %v\n", err)
 		return
 	}
-	if ids := strings.Fields(out); len(ids) > 0 {
+	if ids := sweepTargets(out, kept, abort); len(ids) > 0 {
 		if _, err := docker(ctx, nil, append([]string{"rm", "--force", "--volumes"}, ids...)...); err != nil {
 			fmt.Fprintf(os.Stderr, "fixture: remove containers: %v\n", err)
 		}
 	}
+}
+
+// sweepTargets parses `docker ps --format "{{.ID}} {{.Names}}"` output and
+// returns the IDs to remove: all of them when aborting, otherwise all except
+// kept names.
+func sweepTargets(psOutput string, kept map[string]struct{}, abort bool) []string {
+	var ids []string
+	for _, line := range strings.Split(strings.TrimSpace(psOutput), "\n") {
+		id, name, ok := strings.Cut(strings.TrimSpace(line), " ")
+		if !ok {
+			continue
+		}
+		if _, isKept := kept[name]; isKept && !abort {
+			continue
+		}
+		ids = append(ids, id)
+	}
+	return ids
 }
 
 // Options control how the gateway is started.
@@ -480,8 +518,8 @@ func (g *Gateway) remove() {
 		g.tb.Logf("seaweedfs container logs (tail):\n%s", logs)
 	}
 	if os.Getenv("SEAWEEDFS_FIXTURE_KEEP") != "" {
-		unregister(g.name)
-		g.tb.Logf("keeping container %s (SEAWEEDFS_FIXTURE_KEEP is set)", g.name)
+		keep(g.name)
+		g.tb.Logf("keeping container %s (SEAWEEDFS_FIXTURE_KEEP is set; interrupts still remove it)", g.name)
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)

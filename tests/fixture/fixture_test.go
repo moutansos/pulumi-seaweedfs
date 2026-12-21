@@ -112,3 +112,17 @@ func TestVersionFromTag(t *testing.T) {
 		}
 	}
 }
+
+func TestSweepTargetsSparesKeptOnNormalExit(t *testing.T) {
+	ps := "aaa pulumi-sw-kept\nbbb pulumi-sw-other\n"
+	kept := map[string]struct{}{"pulumi-sw-kept": {}}
+	if got := sweepTargets(ps, kept, false); len(got) != 1 || got[0] != "bbb" {
+		t.Errorf("normal exit: got %v, want [bbb]", got)
+	}
+	if got := sweepTargets(ps, kept, true); len(got) != 2 {
+		t.Errorf("abort: got %v, want both", got)
+	}
+	if got := sweepTargets("", kept, true); len(got) != 0 {
+		t.Errorf("empty output: got %v", got)
+	}
+}

@@ -25,7 +25,7 @@ make fixture-clean              # remove containers left by a killed run
 | `SEAWEEDFS_IMAGE` | Image to test instead of a pinned release. Pin by digest. |
 | `COMPAT_REPORT_DIR` | Directory for JSON reports. If unset when running `go test` directly, no reports are written. |
 | `SEAWEEDFS_FIXTURE_REQUIRED` | Fail instead of skipping when Docker is unavailable. `make compat` sets it. |
-| `SEAWEEDFS_FIXTURE_KEEP` | Keep containers after the test for debugging. Remove them later with `make fixture-clean`. |
+| `SEAWEEDFS_FIXTURE_KEEP` | Keep containers after a normal exit for debugging. Interrupts and timeouts still remove them. Remove kept containers with `make fixture-clean`. |
 
 ## Fixture guarantees
 
