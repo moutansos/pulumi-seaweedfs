@@ -35,6 +35,9 @@ func New() (p.Provider, error) {
 		WithConfig(infer.Config(&Config{})).
 		WithResources(
 			infer.Resource(&Bucket{}),
+			infer.Resource(&User{}),
+			infer.Resource(&UserPolicy{}),
+			infer.Resource(&AccessKey{}),
 		).
 		WithModuleMap(map[tokens.ModuleName]tokens.ModuleName{
 			"provider": "index",

@@ -1,0 +1,99 @@
+package client
+
+import (
+	"net/url"
+	"strings"
+	"testing"
+)
+
+const examplePolicy = `{
+  "Version": "2012-10-17",
+  "Statement": [
+    {"Effect": "Allow", "Action": ["s3:ListBucket"], "Resource": ["arn:aws:s3:::a"]},
+    {"Sid": "Objects", "Effect": "Allow", "Action": ["s3:GetObject", "s3:PutObject"], "Resource": "arn:aws:s3:::a/*",
+     "Condition": {"Bool": {"aws:SecureTransport": "true"}}}
+  ]
+}`
+
+// The gateway's GetUserPolicy form: compact, reordered keys, one-element
+// arrays collapsed. Recorded in docs/compatibility.md.
+const gatewayForm = `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:ListBucket","Resource":"arn:aws:s3:::a"},` +
+	`{"Sid":"Objects","Effect":"Allow","Action":["s3:GetObject","s3:PutObject"],"Resource":"arn:aws:s3:::a/*","Condition":{"Bool":{"aws:SecureTransport":"true"}}}]}`
+
+func TestEquivalentPolicies(t *testing.T) {
+	if !EquivalentPolicies(examplePolicy, gatewayForm) {
+		t.Error("gateway reformatting reported as a difference")
+	}
+	if !EquivalentPolicies(examplePolicy, url.QueryEscape(gatewayForm)) {
+		t.Error("URL-encoded document not decoded")
+	}
+	single := `{"Version":"2012-10-17","Statement":{"Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:s3:::a/*"}}`
+	list := `{"Statement":[{"Resource":["arn:aws:s3:::a/*"],"Action":["s3:GetObject"],"Effect":"Allow"}],"Version":"2012-10-17"}`
+	if !EquivalentPolicies(single, list) {
+		t.Error("single statement vs list of one")
+	}
+	for name, other := range map[string]string{
+		"action added":     strings.Replace(gatewayForm, `"s3:ListBucket"`, `["s3:ListBucket","s3:GetObject"]`, 1),
+		"order changed":    strings.Replace(gatewayForm, `["s3:GetObject","s3:PutObject"]`, `["s3:PutObject","s3:GetObject"]`, 1),
+		"condition change": strings.Replace(gatewayForm, `"true"`, `"false"`, 1),
+		"resource change":  strings.Replace(gatewayForm, `arn:aws:s3:::a/*`, `arn:aws:s3:::b/*`, 1),
+	} {
+		if EquivalentPolicies(examplePolicy, other) {
+			t.Errorf("%s: reported as equivalent", name)
+		}
+	}
+	if EquivalentPolicies("{", "{ ") || !EquivalentPolicies("{", "{") {
+		t.Error("unparsable documents compare byte for byte")
+	}
+}
+
+func TestNormalizePolicyIsStable(t *testing.T) {
+	n, err := NormalizePolicy(examplePolicy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := NormalizePolicy(n)
+	if err != nil || again != n {
+		t.Fatalf("not idempotent:\n%s\n%s", n, again)
+	}
+	if strings.Contains(n, "\\u0026") || strings.Contains(n, " ") {
+		t.Errorf("not compact or escapes HTML: %s", n)
+	}
+	if _, err := NormalizePolicy(`{"a":1} {"b":2}`); err == nil {
+		t.Error("trailing data accepted")
+	}
+}
+
+func TestValidatePolicy(t *testing.T) {
+	if r := ValidatePolicy(examplePolicy); len(r.Errors) != 0 || len(r.Warnings) != 0 {
+		t.Fatalf("example: %+v", r)
+	}
+	errs := map[string]string{
+		"not json":       `{`,
+		"not object":     `[]`,
+		"no statement":   `{"Version":"2012-10-17"}`,
+		"empty":          `{"Version":"2012-10-17","Statement":[]}`,
+		"deny":           `{"Statement":[{"Effect":"Deny","Action":"s3:*","Resource":"*"}]}`,
+		"not action":     `{"Statement":[{"Effect":"Allow","NotAction":"s3:GetObject","Resource":"*"}]}`,
+		"principal":      `{"Statement":[{"Effect":"Allow","Principal":"*","Action":"s3:GetObject","Resource":"*"}]}`,
+		"iam action":     `{"Statement":[{"Effect":"Allow","Action":["s3:GetObject","iam:CreateUser"],"Resource":"*"}]}`,
+		"no action":      `{"Statement":[{"Effect":"Allow","Resource":"*"}]}`,
+		"no resource":    `{"Statement":[{"Effect":"Allow","Action":"s3:GetObject"}]}`,
+		"other resource": `{"Statement":[{"Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:sqs:::q"}]}`,
+		"number action":  `{"Statement":[{"Effect":"Allow","Action":[1],"Resource":"*"}]}`,
+	}
+	for name, doc := range errs {
+		if r := ValidatePolicy(doc); len(r.Errors) == 0 {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	for _, doc := range []string{
+		`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:*","Resource":"*"}]}`,
+		`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["S3:*"],"Resource":["arn:aws:s3:::*"]}]}`,
+	} {
+		r := ValidatePolicy(doc)
+		if len(r.Errors) != 0 || len(r.Warnings) != 1 || !strings.Contains(r.Warnings[0], "administrator") {
+			t.Errorf("%s: %+v", doc, r)
+		}
+	}
+}

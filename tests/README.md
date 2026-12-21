@@ -5,7 +5,7 @@
 | `fixture/` | Starts disposable SeaweedFS gateways in Docker. Builds S3 and IAM clients that cannot reach anything except the gateway. |
 | `compat/` | API compatibility suite: the S3 and IAM behavior the provider depends on. Results are summarized in [`docs/compatibility.md`](../docs/compatibility.md). |
 | `compat/results/` | JSON reports from the last recorded run of each suite and release. These contain no secrets. |
-| `provider/` | Provider lifecycle tests: Pulumi YAML and Go programs run with the pinned Pulumi CLI against a disposable gateway. |
+| `provider/` | Provider lifecycle tests: Pulumi YAML and Go programs run with the pinned Pulumi CLI against disposable gateways. Covers every resource, drift, revoked keys, rotation and failed rotation, a lost `CreateAccessKey` response (through a proxy that drops it), concurrent stacks, and gateways the provider must refuse. |
 
 ## Running
 
@@ -59,4 +59,8 @@ random passphrase. The CLI runs with `SEAWEEDFS_*`, `AWS_*`, and `PULUMI_*` vari
 removed from its environment, and with automatic plugin downloads disabled.
 
 Secret configuration is passed on stdin, never in arguments. Every command's output is
-checked for registered secrets, and failures are logged with secrets redacted.
+checked for registered secrets, and failures are logged with secrets redacted. Secrets
+learned later, such as an issued key's secret read with `stack output --show-secrets`, are
+checked against every earlier output of that stack at cleanup. One preview runs with
+`--debug --logtostderr --logflow -v=9` so provider diagnostics are scanned too. Test state
+lives in temporary directories and is never uploaded.

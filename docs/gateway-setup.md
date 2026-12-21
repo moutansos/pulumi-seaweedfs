@@ -88,15 +88,16 @@ that allows `s3:*` on `*` does confer gateway administration, including IAM. See
 deviation 7 in the [compatibility results](compatibility.md). No smaller permission set
 has been verified yet.
 
-The provider is not implemented yet. This table lists the calls the design depends on.
-The compatibility suite exercises each of them.
+This table lists the calls the provider makes. The compatibility suite exercises each of
+them.
 
-| Provider operation | Planned API calls |
+| Provider operation | API calls |
 | --- | --- |
-| Bucket create / read / delete | `CreateBucket`, `HeadBucket`, `GetBucketAcl`, `ListObjectsV2`, `ListObjectVersions`, `ListMultipartUploads`, `DeleteBucket` |
-| User create / read / delete | `CreateUser`, `GetUser`, `ListAccessKeys`, `ListUserPolicies`, `DeleteUser` |
-| UserPolicy create / read / update / delete | `GetUser`, `GetUserPolicy`, `ListUserPolicies`, `PutUserPolicy`, `DeleteUserPolicy` |
-| AccessKey create / read / delete | `GetUser`, `CreateAccessKey`, `ListAccessKeys`, `DeleteAccessKey` |
+| Connection check | `ListBuckets` (S3), `ListUsers` (IAM), each once with a deliberately wrong secret and once with the configured credentials |
+| Bucket create / read / delete | `CreateBucket`, `HeadBucket`, `ListObjectsV2`, `ListObjectVersions`, `ListMultipartUploads`, `DeleteBucket` |
+| User create / read / delete | `CreateUser`, `GetUser`, `ListUserPolicies`, `ListAccessKeys`, `DeleteUser` |
+| UserPolicy create / read / update / delete | `GetUserPolicy`, `PutUserPolicy`, `DeleteUserPolicy` |
+| AccessKey create / read / delete | `CreateAccessKey` with caller-supplied `AccessKeyId` and `SecretAccessKey`, `ListAccessKeys`, `GetUser`, `DeleteAccessKey` |
 
 ### Static identities are visible through IAM
 

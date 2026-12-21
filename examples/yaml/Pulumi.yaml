@@ -1,0 +1,50 @@
+name: seaweedfs-example-yaml
+runtime: yaml
+description: A private bucket, a user that can use only that bucket, and an access key for the user.
+config:
+  bucketName:
+    type: string
+    default: example-bucket
+  userName:
+    type: string
+    default: example-user
+resources:
+  bucket:
+    type: seaweedfs:index:Bucket
+    properties:
+      name: ${bucketName}
+  user:
+    type: seaweedfs:index:User
+    properties:
+      name: ${userName}
+  policy:
+    type: seaweedfs:index:UserPolicy
+    properties:
+      userName: ${user.name}
+      name: bucket-access
+      policy:
+        fn::toJSON:
+          Version: "2012-10-17"
+          Statement:
+            - Sid: ListBucket
+              Effect: Allow
+              Action: [s3:ListBucket, s3:ListBucketMultipartUploads]
+              Resource: ${bucket.arn}
+            - Sid: Objects
+              Effect: Allow
+              Action: [s3:GetObject, s3:PutObject, s3:DeleteObject, s3:AbortMultipartUpload, s3:ListMultipartUploadParts]
+              Resource: ${bucket.arn}/*
+  key:
+    type: seaweedfs:index:AccessKey
+    properties:
+      userName: ${user.name}
+    options:
+      # Issue the key once the user may use the bucket.
+      dependsOn:
+        - ${policy}
+outputs:
+  bucketName: ${bucket.name}
+  arn: ${bucket.arn}
+  userName: ${user.name}
+  accessKeyId: ${key.accessKeyId}
+  secretAccessKey: ${key.secretAccessKey}

@@ -11,6 +11,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/aws/retry"
 	"github.com/aws/aws-sdk-go-v2/credentials"
+	"github.com/aws/aws-sdk-go-v2/service/iam"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 )
 
@@ -19,11 +20,36 @@ import (
 type Client struct {
 	settings Settings
 	s3       *s3.Client
+	iam      *iam.Client
 
-	// preflight is a one-slot semaphore guarding preflightOK, so concurrent
-	// callers share one check and waiting respects cancellation.
-	preflight   chan struct{}
-	preflightOK bool
+	s3Gate  gate
+	iamGate gate
+}
+
+// gate runs a check once. Its one-slot semaphore guards ok, so concurrent
+// callers share one check and waiting respects cancellation.
+type gate struct {
+	slot chan struct{}
+	ok   bool
+}
+
+func newGate() gate { return gate{slot: make(chan struct{}, 1)} }
+
+func (g *gate) run(ctx context.Context, check func() error) error {
+	select {
+	case g.slot <- struct{}{}:
+	case <-ctx.Done():
+		return classify(ctx, "preflight", ctx.Err())
+	}
+	defer func() { <-g.slot }()
+	if g.ok {
+		return nil
+	}
+	if err := check(); err != nil {
+		return err
+	}
+	g.ok = true
+	return nil
 }
 
 // New returns a client for normalized settings.
@@ -34,9 +60,11 @@ func New(s Settings) (*Client, error) {
 	}
 	cfg := awsConfig(s, s.AccessKeyID, s.SecretAccessKey)
 	return &Client{
-		settings:  s,
-		s3:        newS3(cfg, s.Endpoint),
-		preflight: make(chan struct{}, 1),
+		settings: s,
+		s3:       newS3(cfg, s.Endpoint),
+		iam:      newIAM(cfg, s.IAMEndpoint),
+		s3Gate:   newGate(),
+		iamGate:  newGate(),
 	}, nil
 }
 
@@ -64,6 +92,12 @@ func newS3(cfg aws.Config, endpoint string) *s3.Client {
 	})
 }
 
+func newIAM(cfg aws.Config, endpoint string) *iam.Client {
+	return iam.NewFromConfig(cfg, func(o *iam.Options) {
+		o.BaseEndpoint = aws.String(endpoint)
+	})
+}
+
 func httpClient(s Settings) *http.Client {
 	dialer := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
 	transport := &http.Transport{
@@ -85,11 +119,14 @@ func httpClient(s Settings) *http.Client {
 	}
 }
 
-// noRetry disables retries for operations that are not safe to repeat when
-// the first attempt's outcome is unknown.
-func noRetry(o *s3.Options) { o.RetryMaxAttempts = 1 }
+// noRetry and noIAMRetry disable retries for operations that are not safe to
+// repeat when the first attempt's outcome is unknown.
+func noRetry(o *s3.Options)     { o.RetryMaxAttempts = 1 }
+func noIAMRetry(o *iam.Options) { o.RetryMaxAttempts = 1 }
 
-// Preflight confirms the gateway enforces request signing, by sending a
+const probeSecret = "pulumi-seaweedfs-preflight-invalid-secret"
+
+// Preflight confirms the S3 gateway enforces request signing, by sending a
 // request signed with a deliberately wrong secret, and that it accepts the
 // configured credentials. It caches success.
 //
@@ -97,39 +134,56 @@ func noRetry(o *s3.Options) { o.RetryMaxAttempts = 1 }
 // managing credentials through it would be meaningless. See the separate IAM
 // listener in docs/compatibility.md.
 func (c *Client) Preflight(ctx context.Context) error {
-	select {
-	case c.preflight <- struct{}{}:
-	case <-ctx.Done():
-		return classify(ctx, "preflight", ctx.Err())
-	}
-	defer func() { <-c.preflight }()
-	if c.preflightOK {
+	return c.s3Gate.run(ctx, func() error {
+		probe := newS3(awsConfig(c.settings, c.settings.AccessKeyID, probeSecret), c.settings.Endpoint)
+		_, err := probe.ListBuckets(ctx, &s3.ListBucketsInput{}, noRetry)
+		if err := c.probeRejected(ctx, c.settings.Endpoint, "ListBuckets", err); err != nil {
+			return err
+		}
+		// Check the configured credentials too. HEAD responses carry no error
+		// code, so a bad signature there would look like missing permission.
+		// ListBuckets needs no policy: it lists only the caller's buckets.
+		if _, err := c.s3.ListBuckets(ctx, &s3.ListBucketsInput{MaxBuckets: aws.Int32(1)}); err != nil {
+			err = classify(ctx, "ListBuckets", err)
+			if cl := ClassOf(err); cl == ClassCredentials || cl == ClassCanceled {
+				return err
+			}
+			// Other failures surface from the operation itself.
+		}
 		return nil
-	}
-	wrong := awsConfig(c.settings, c.settings.AccessKeyID, "pulumi-seaweedfs-preflight-invalid-secret")
-	probe := newS3(wrong, c.settings.Endpoint)
-	_, err := probe.ListBuckets(ctx, &s3.ListBucketsInput{}, noRetry)
+	})
+}
+
+// PreflightIAM applies the same signature check to the IAM endpoint, which
+// may be a separate listener.
+func (c *Client) PreflightIAM(ctx context.Context) error {
+	return c.iamGate.run(ctx, func() error {
+		probe := newIAM(awsConfig(c.settings, c.settings.AccessKeyID, probeSecret), c.settings.IAMEndpoint)
+		_, err := probe.ListUsers(ctx, &iam.ListUsersInput{MaxItems: aws.Int32(1)}, noIAMRetry)
+		if err := c.probeRejected(ctx, c.settings.IAMEndpoint, "ListUsers", err); err != nil {
+			return err
+		}
+		if _, err := c.iam.ListUsers(ctx, &iam.ListUsersInput{MaxItems: aws.Int32(1)}); err != nil {
+			err = classify(ctx, "ListUsers", err)
+			if cl := ClassOf(err); cl == ClassCredentials || cl == ClassCanceled {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// probeRejected returns nil when the probe signed with a wrong secret was
+// refused for its credentials.
+func (c *Client) probeRejected(ctx context.Context, endpoint, op string, err error) error {
 	if err == nil {
-		return fmt.Errorf("the gateway at %s accepted a request signed with an invalid secret, so it is not enforcing authentication; refusing to manage it", c.settings.Endpoint)
+		return fmt.Errorf("the gateway at %s accepted a request signed with an invalid secret, so it is not enforcing authentication; refusing to manage it", endpoint)
 	}
 	switch ClassOf(classify(ctx, "preflight", err)) {
 	case ClassCredentials, ClassAccessDenied:
+		return nil
 	case ClassCanceled:
 		return classify(ctx, "preflight", err)
-	default:
-		return fmt.Errorf("could not reach the gateway at %s: %w", c.settings.Endpoint, classify(ctx, "ListBuckets", err))
 	}
-	// Check the configured credentials too. HEAD responses carry no error
-	// code, so a bad signature there would look like missing permission.
-	// ListBuckets needs no policy: it lists only the caller's buckets.
-	if _, err := c.s3.ListBuckets(ctx, &s3.ListBucketsInput{MaxBuckets: aws.Int32(1)}); err != nil {
-		err = classify(ctx, "ListBuckets", err)
-		if cl := ClassOf(err); cl == ClassCredentials || cl == ClassCanceled {
-			return err
-		}
-		// Other failures surface from the operation itself.
-		return nil
-	}
-	c.preflightOK = true
-	return nil
+	return fmt.Errorf("could not reach the gateway at %s: %w", endpoint, classify(ctx, op, err))
 }

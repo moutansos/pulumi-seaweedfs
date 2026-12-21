@@ -21,8 +21,14 @@ func (m *module) Version() semver.Version {
 
 func (m *module) Construct(ctx *pulumi.Context, name, typ, urn string) (r pulumi.Resource, err error) {
 	switch typ {
+	case "seaweedfs:index:AccessKey":
+		r = &AccessKey{}
 	case "seaweedfs:index:Bucket":
 		r = &Bucket{}
+	case "seaweedfs:index:User":
+		r = &User{}
+	case "seaweedfs:index:UserPolicy":
+		r = &UserPolicy{}
 	default:
 		return nil, fmt.Errorf("unknown resource type: %s", typ)
 	}
