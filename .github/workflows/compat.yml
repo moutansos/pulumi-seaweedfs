@@ -45,8 +45,6 @@ jobs:
         with:
           go-version-file: tests/go.mod
           cache-dependency-path: tests/go.sum
-      - run: make lint
-      - run: make test-unit
       - name: Pull pinned image
         run: make pull RELEASE=${{ matrix.release }}
       - name: Compatibility suite

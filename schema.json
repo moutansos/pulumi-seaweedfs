@@ -1,0 +1,167 @@
+{
+  "name": "seaweedfs",
+  "displayName": "SeaweedFS",
+  "version": "0.0.1-alpha.0",
+  "description": "Manage buckets, users, inline policies, and access keys on an existing SeaweedFS S3 gateway.",
+  "keywords": [
+    "seaweedfs",
+    "s3",
+    "object storage",
+    "category/infrastructure",
+    "kind/native"
+  ],
+  "homepage": "https://github.com/moutansos/pulumi-seaweedfs",
+  "repository": "https://github.com/moutansos/pulumi-seaweedfs",
+  "pluginDownloadURL": "github://api.github.com/moutansos/pulumi-seaweedfs",
+  "publisher": "moutansos",
+  "namespace": "moutansos",
+  "language": {
+    "csharp": {
+      "respectSchemaVersion": true
+    },
+    "go": {
+      "generateResourceContainerTypes": true,
+      "importBasePath": "github.com/moutansos/pulumi-seaweedfs/sdk/go/seaweedfs",
+      "respectSchemaVersion": true
+    },
+    "nodejs": {
+      "respectSchemaVersion": true
+    },
+    "python": {
+      "pyproject": {
+        "enabled": true
+      },
+      "respectSchemaVersion": true
+    }
+  },
+  "config": {
+    "variables": {
+      "accessKeyId": {
+        "type": "string",
+        "description": "Access key ID of a gateway administrator. Defaults to the `SEAWEEDFS_ACCESS_KEY_ID` environment variable. Set it together with `secretAccessKey`, or set neither.",
+        "secret": true
+      },
+      "allowHttp": {
+        "type": "boolean",
+        "description": "Permit plain-HTTP endpoints. Credentials and secrets then cross the network unencrypted, so use this only in isolated development environments."
+      },
+      "endpoint": {
+        "type": "string",
+        "description": "URL of the SeaweedFS S3 gateway, for example `https://s3.example.com`. Defaults to the `SEAWEEDFS_ENDPOINT` environment variable. Must not contain credentials, a path, or a query."
+      },
+      "iamEndpoint": {
+        "type": "string",
+        "description": "URL of the IAM API. Defaults to `endpoint`, where the gateway serves its embedded IAM API. Only set this for a separate listener that enforces authentication."
+      },
+      "region": {
+        "type": "string",
+        "description": "SigV4 signing region. Defaults to the `SEAWEEDFS_REGION` environment variable, then `us-east-1`."
+      },
+      "requestTimeoutSeconds": {
+        "type": "integer",
+        "description": "Timeout for each HTTP request to the gateway, in seconds. Defaults to 30."
+      },
+      "secretAccessKey": {
+        "type": "string",
+        "description": "Secret access key of a gateway administrator. Defaults to the `SEAWEEDFS_SECRET_ACCESS_KEY` environment variable. Set it together with `accessKeyId`, or set neither.",
+        "secret": true
+      }
+    }
+  },
+  "provider": {
+    "properties": {
+      "accessKeyId": {
+        "type": "string",
+        "description": "Access key ID of a gateway administrator. Defaults to the `SEAWEEDFS_ACCESS_KEY_ID` environment variable. Set it together with `secretAccessKey`, or set neither.",
+        "secret": true
+      },
+      "allowHttp": {
+        "type": "boolean",
+        "description": "Permit plain-HTTP endpoints. Credentials and secrets then cross the network unencrypted, so use this only in isolated development environments."
+      },
+      "endpoint": {
+        "type": "string",
+        "description": "URL of the SeaweedFS S3 gateway, for example `https://s3.example.com`. Defaults to the `SEAWEEDFS_ENDPOINT` environment variable. Must not contain credentials, a path, or a query."
+      },
+      "iamEndpoint": {
+        "type": "string",
+        "description": "URL of the IAM API. Defaults to `endpoint`, where the gateway serves its embedded IAM API. Only set this for a separate listener that enforces authentication."
+      },
+      "region": {
+        "type": "string",
+        "description": "SigV4 signing region. Defaults to the `SEAWEEDFS_REGION` environment variable, then `us-east-1`."
+      },
+      "requestTimeoutSeconds": {
+        "type": "integer",
+        "description": "Timeout for each HTTP request to the gateway, in seconds. Defaults to 30."
+      },
+      "secretAccessKey": {
+        "type": "string",
+        "description": "Secret access key of a gateway administrator. Defaults to the `SEAWEEDFS_SECRET_ACCESS_KEY` environment variable. Set it together with `accessKeyId`, or set neither.",
+        "secret": true
+      }
+    },
+    "inputProperties": {
+      "accessKeyId": {
+        "type": "string",
+        "description": "Access key ID of a gateway administrator. Defaults to the `SEAWEEDFS_ACCESS_KEY_ID` environment variable. Set it together with `secretAccessKey`, or set neither.",
+        "secret": true
+      },
+      "allowHttp": {
+        "type": "boolean",
+        "description": "Permit plain-HTTP endpoints. Credentials and secrets then cross the network unencrypted, so use this only in isolated development environments."
+      },
+      "endpoint": {
+        "type": "string",
+        "description": "URL of the SeaweedFS S3 gateway, for example `https://s3.example.com`. Defaults to the `SEAWEEDFS_ENDPOINT` environment variable. Must not contain credentials, a path, or a query."
+      },
+      "iamEndpoint": {
+        "type": "string",
+        "description": "URL of the IAM API. Defaults to `endpoint`, where the gateway serves its embedded IAM API. Only set this for a separate listener that enforces authentication."
+      },
+      "region": {
+        "type": "string",
+        "description": "SigV4 signing region. Defaults to the `SEAWEEDFS_REGION` environment variable, then `us-east-1`."
+      },
+      "requestTimeoutSeconds": {
+        "type": "integer",
+        "description": "Timeout for each HTTP request to the gateway, in seconds. Defaults to 30."
+      },
+      "secretAccessKey": {
+        "type": "string",
+        "description": "Secret access key of a gateway administrator. Defaults to the `SEAWEEDFS_SECRET_ACCESS_KEY` environment variable. Set it together with `accessKeyId`, or set neither.",
+        "secret": true
+      }
+    }
+  },
+  "resources": {
+    "seaweedfs:index:Bucket": {
+      "description": "A private bucket on a SeaweedFS S3 gateway.\n\nThe bucket is created with the gateway's default, owner-only access. Changing `name` replaces the bucket. Deleting the resource fails while the bucket holds objects, object versions, or incomplete multipart uploads; the provider never empties a bucket. Use the `protect` resource option for buckets that must outlive the stack.\n\n## Import\n\nImport an existing bucket by name:\n\n```sh\npulumi import seaweedfs:index:Bucket \u003cresource name\u003e \u003cbucket name\u003e\n```\n",
+      "properties": {
+        "arn": {
+          "type": "string",
+          "description": "ARN of the bucket, `arn:aws:s3:::\u003cname\u003e`, for use in policy documents."
+        },
+        "name": {
+          "type": "string",
+          "description": "Name of the bucket. 3 to 63 lowercase letters, digits, dots, and hyphens. Changing it replaces the bucket.",
+          "replaceOnChanges": true
+        }
+      },
+      "required": [
+        "name",
+        "arn"
+      ],
+      "inputProperties": {
+        "name": {
+          "type": "string",
+          "description": "Name of the bucket. 3 to 63 lowercase letters, digits, dots, and hyphens. Changing it replaces the bucket.",
+          "replaceOnChanges": true
+        }
+      },
+      "requiredInputs": [
+        "name"
+      ]
+    }
+  }
+}

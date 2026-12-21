@@ -5,13 +5,15 @@
 | `fixture/` | Starts disposable SeaweedFS gateways in Docker. Builds S3 and IAM clients that cannot reach anything except the gateway. |
 | `compat/` | API compatibility suite: the S3 and IAM behavior the provider depends on. Results are summarized in [`docs/compatibility.md`](../docs/compatibility.md). |
 | `compat/results/` | JSON reports from the last recorded run of each suite and release. These contain no secrets. |
+| `provider/` | Provider lifecycle tests: Pulumi YAML and Go programs run with the pinned Pulumi CLI against a disposable gateway. |
 
 ## Running
 
 Run these commands from the repository root. Docker is required.
 
 ```sh
-make test-unit                  # fixture unit tests, no Docker needed
+make test-unit                  # fixture and provider unit tests, no Docker needed
+make test-provider              # build the provider and run the lifecycle tests
 make compat                     # primary pinned release
 make compat RELEASE=4.57        # another release from fixture/images.txt
 make compat-matrix              # every pinned release; refreshes compat/results/
@@ -47,3 +49,14 @@ make fixture-clean              # remove containers left by a killed run
   Actions, each secret is also masked in the job log.
 - Tests delete only the objects they created. No test cleanup empties a bucket
   recursively.
+
+## Lifecycle tests
+
+`make test-provider` builds `bin/pulumi-resource-seaweedfs`, installs the pinned Pulumi
+CLI and YAML language host into `.tools/` (verifying release checksums), and runs
+`provider/`. Each stack gets its own temporary Pulumi home, local state backend, and
+random passphrase. The CLI runs with `SEAWEEDFS_*`, `AWS_*`, and `PULUMI_*` variables
+removed from its environment, and with automatic plugin downloads disabled.
+
+Secret configuration is passed on stdin, never in arguments. Every command's output is
+checked for registered secrets, and failures are logged with secrets redacted.

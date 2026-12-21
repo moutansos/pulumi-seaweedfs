@@ -1,0 +1,15 @@
+name: seaweedfs-bucket-yaml
+runtime: yaml
+description: Create a private bucket on a SeaweedFS S3 gateway.
+config:
+  bucketName:
+    type: string
+    default: example-bucket
+resources:
+  bucket:
+    type: seaweedfs:index:Bucket
+    properties:
+      name: ${bucketName}
+outputs:
+  bucketName: ${bucket.name}
+  arn: ${bucket.arn}

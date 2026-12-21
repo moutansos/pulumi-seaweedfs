@@ -1,5 +1,19 @@
 SHELL := /bin/bash
 
+# Pinned code generation and test toolchain.
+PULUMI_VERSION      := 3.282.0
+PULUMI_YAML_VERSION := 1.41.0
+TOOLS_DIR           := $(CURDIR)/.tools
+PULUMI_DIR          := $(TOOLS_DIR)/pulumi-$(PULUMI_VERSION)
+PULUMI              := $(PULUMI_DIR)/pulumi
+# The pinned CLI must find its own language hosts before any on PATH.
+export PATH := $(PULUMI_DIR):$(PATH)
+
+# Provider version embedded in the plugin, schema, and SDKs. Releases override it.
+VERSION     ?= 0.0.1-alpha.0
+PROVIDER    := pulumi-resource-seaweedfs
+PROVIDER_BIN := $(CURDIR)/bin/$(PROVIDER)
+
 IMAGES_FILE := tests/fixture/images.txt
 RELEASES    := $(shell awk '$$1 !~ /^[#]/ && NF == 2 { print $$1 }' $(IMAGES_FILE))
 image_of     = $(shell awk -v r='$(1)' '$$1 == r { print $$2 }' $(IMAGES_FILE))
@@ -16,16 +30,55 @@ RELEASE           ?= $(firstword $(RELEASES))
 SEAWEEDFS_IMAGE   ?= $(call image_of,$(RELEASE))
 COMPAT_REPORT_DIR ?= $(CURDIR)/tests/compat/results
 
-.PHONY: lint test-unit pull compat compat-matrix compat-diff fixture-clean
+GO_MODULES := provider tests sdk examples/bucket-go
+
+.PHONY: tools provider schema sdk-go codegen codegen-check lint test-unit test-provider \
+	pull compat compat-matrix compat-diff fixture-clean
+
+tools: $(PULUMI)
+
+$(PULUMI):
+	scripts/install-pulumi.sh '$(PULUMI_VERSION)' '$(PULUMI_YAML_VERSION)' '$(PULUMI_DIR)'
+
+provider:
+	cd provider && go build -trimpath -ldflags "-X main.Version=$(VERSION)" -o '$(PROVIDER_BIN)' ./cmd/$(PROVIDER)
+
+schema.json: provider tools
+	'$(PULUMI)' package get-schema '$(PROVIDER_BIN)' > schema.json.tmp
+	mv schema.json.tmp schema.json
+
+schema: schema.json
+
+# The Go SDK lives in sdk/go/seaweedfs; sdk/go.mod is maintained by hand.
+sdk-go: schema.json tools
+	rm -rf sdk/go
+	'$(PULUMI)' package gen-sdk schema.json --language go --out sdk
+	cd sdk && go build ./... && go vet ./...
+
+codegen: schema sdk-go
+
+# Regenerate with the pinned tools and fail if anything committed changed.
+codegen-check: codegen
+	git diff --exit-code -- schema.json sdk/
+	@untracked="$$(git ls-files --others --exclude-standard -- schema.json sdk/)"; \
+	if [ -n "$$untracked" ]; then echo "untracked generated files:"; echo "$$untracked"; exit 1; fi
 
 lint:
-	@cd tests && unformatted="$$(gofmt -l .)" && \
-		if [ -n "$$unformatted" ]; then echo "gofmt needed:"; echo "$$unformatted"; exit 1; fi
-	cd tests && go vet ./...
-	cd tests && go mod tidy -diff
+	@for m in $(GO_MODULES); do \
+		unformatted="$$(cd $$m && gofmt -l .)"; \
+		if [ -n "$$unformatted" ]; then echo "gofmt needed in $$m:"; echo "$$unformatted"; exit 1; fi; \
+	done
+	@set -e; for m in $(GO_MODULES); do (cd $$m && go vet ./... && go mod tidy -diff); done
 
 test-unit:
 	cd tests && go test -race -count=1 ./fixture/
+	cd provider && go test -race -count=1 ./...
+
+# Provider lifecycle tests: Pulumi CLI programs against a disposable gateway.
+test-provider: provider tools pull
+	cd tests && SEAWEEDFS_FIXTURE_REQUIRED=1 SEAWEEDFS_IMAGE='$(SEAWEEDFS_IMAGE)' \
+		PROVIDER_BIN='$(PROVIDER_BIN)' PULUMI_BIN='$(PULUMI)' \
+		go test -race -count=1 -v -timeout 30m ./provider/
 
 pull:
 	@test -n '$(SEAWEEDFS_IMAGE)' || { echo "unknown RELEASE '$(RELEASE)'; known: $(RELEASES)"; exit 1; }
