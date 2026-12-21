@@ -25,10 +25,19 @@ Each one reads the optional `bucketName` and `userName` settings and exports `bu
 
 All were tested with Pulumi CLI 3.282.0 against SeaweedFS 4.57 and 4.58.
 
-## Before the first release
+## Packages
 
-Nothing is published yet. To try an example now, build the provider and the SDK packages
-from the repository root:
+Each example pins the SDK version of the latest release, so with released packages it
+runs as is: `npm install` or `dotnet build`. The Go example's `replace` directive points at
+this repository's SDK; to use the released module, run
+`go mod edit -dropreplace=github.com/moutansos/pulumi-seaweedfs/sdk && go mod tidy`. The
+YAML example uses whatever plugin version is installed; pin one as described in the
+[provider reference](../docs/provider.md#installation).
+
+## Local builds
+
+To run an example against the current source instead, or in a language that is not in a
+registry yet, build the provider and the SDK packages from the repository root:
 
 ```sh
 make provider build-sdks      # bin/, build/packages/, build/maven/

@@ -1,0 +1,374 @@
+name: Release
+
+# Run from main: Actions > Release > Run workflow, then pick the part of the
+# version to increase. See docs/releasing.md.
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Part of the version to increase
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+        required: true
+      prerelease:
+        description: Release candidate (X.Y.Z-rc.N), published as a prerelease
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  NPM_PACKAGE: '@moutansos/pulumi-seaweedfs'
+
+jobs:
+  preflight:
+    name: check the starting point
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require the head of main
+        env:
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Run the release workflow from main, not $GITHUB_REF."
+            exit 1
+          fi
+          # Also stops "Re-run all jobs" of a finished release from cutting another one.
+          head="$(git ls-remote "$REPO_URL" refs/heads/main | cut -f1)"
+          if [ "$head" != "$GITHUB_SHA" ]; then
+            echo "::error::main is at $head, but this run started at $GITHUB_SHA. Start a new run."
+            exit 1
+          fi
+      - name: Require the NuGet user name
+        env:
+          NUGET_USER: ${{ vars.NUGET_USER }}
+        run: |
+          if [ -z "$NUGET_USER" ]; then
+            echo "::error::Set the repository variable NUGET_USER to your nuget.org user name. See docs/releasing.md."
+            exit 1
+          fi
+      - name: Check for the first npm release
+        run: |
+          out="$(npm view "$NPM_PACKAGE" name 2>&1)" || true
+          if grep -q E404 <<<"$out"; then
+            echo "::warning::$NPM_PACKAGE is not on npm yet. Its first version must be published by hand; publish-npm will fail with instructions. See docs/releasing.md."
+          fi
+
+  prepare:
+    name: version, test, and package
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: provider/go.mod
+          cache-dependency-path: '**/go.sum'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '11'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          gradle-version: '8.14.3'
+      - name: Compute the version
+        id: version
+        env:
+          BUMP: ${{ inputs.bump }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          version="$(python3 scripts/version.py next "$BUMP" "$PRERELEASE")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Releasing v$version" >> "$GITHUB_STEP_SUMMARY"
+      - name: Set the version and regenerate the schema and SDKs
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          python3 scripts/version.py set "$VERSION"
+          make codegen VERSION="$VERSION"
+      - name: Commit and tag locally
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Release v$VERSION"
+          git tag -a "v$VERSION" -m "v$VERSION"
+          git tag -a "sdk/v$VERSION" -m "Go SDK v$VERSION"
+          # Nothing is pushed until every check below passes.
+          mkdir -p build
+          git bundle create build/release.bundle "^$GITHUB_SHA" HEAD "v$VERSION" "sdk/v$VERSION"
+      - run: make lint licenses test-unit codegen-check
+      - run: make test-provider
+      - run: make test-languages
+      - name: Build the plugin archives
+        run: make dist
+      - name: The CLI installs the plugin from the archives
+        run: make test-dist
+      - if: always()
+        run: make fixture-clean
+      - name: Require that the packages come from the tagged commit
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$(git rev-parse "v$VERSION^{commit}")"
+          if [ -n "$(git status --porcelain)" ]; then
+            git status --short
+            echo "::error::The checks changed tracked files."
+            exit 1
+          fi
+          for f in "build/dist/pulumi-resource-seaweedfs-v$VERSION-linux-amd64.tar.gz" \
+            "build/packages/moutansos-pulumi-seaweedfs-$VERSION.tgz" "build/packages/Moutansos.Seaweedfs.$VERSION.nupkg"; do
+            test -f "$f" || { echo "::error::$f is missing"; exit 1; }
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          if-no-files-found: error
+          path: |
+            build/dist/
+            build/packages/moutansos-pulumi-seaweedfs-${{ steps.version.outputs.version }}.tgz
+            build/packages/Moutansos.Seaweedfs.${{ steps.version.outputs.version }}.nupkg
+            build/release.bundle
+
+  tag:
+    name: push the release commit and tags
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
+      - name: Push exactly the tested commit
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          bundle="$RUNNER_TEMP/release/release.bundle"
+          git fetch "$bundle" "refs/tags/v${VERSION}:refs/tags/v${VERSION}" "refs/tags/sdk/v${VERSION}:refs/tags/sdk/v${VERSION}"
+          commit="$(git rev-parse "v$VERSION^{commit}")"
+          test "$(git rev-parse "$commit^")" = "$GITHUB_SHA"
+          # Atomic, and refused if main moved since the release started.
+          git push --atomic origin "${commit}:refs/heads/main" "v${VERSION}" "sdk/v${VERSION}"
+
+  github-release:
+    name: GitHub release
+    needs: [prepare, tag]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            # A rerun after a partial upload.
+            gh release upload "v$VERSION" --repo "$GITHUB_REPOSITORY" --clobber release/dist/*
+            gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false
+            exit 0
+          fi
+          prerelease=
+          [ "$PRERELEASE" = true ] && prerelease=--prerelease
+          cat > notes.md <<EOF
+          Install the SDK for your language; the Pulumi CLI downloads the provider plugin from
+          this release automatically.
+
+          | Language | Install |
+          | --- | --- |
+          | TypeScript, JavaScript | \`npm install $NPM_PACKAGE@$VERSION\` |
+          | .NET | \`dotnet add package Moutansos.Seaweedfs --version $VERSION\` |
+          | Go | \`go get github.com/moutansos/pulumi-seaweedfs/sdk@v$VERSION\` |
+          | Pulumi YAML | set \`version: $VERSION\` and \`pluginDownloadURL: github://api.github.com/moutansos/pulumi-seaweedfs\` |
+
+          Python and Java SDKs are not published to registries yet. Verify downloads against
+          \`checksums.txt\`.
+          EOF
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag --title "v$VERSION" \
+            --notes-file notes.md --generate-notes $prerelease release/dist/*
+
+  verify-plugin:
+    name: CLI installs the released plugin
+    needs: [prepare, github-release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: v${{ needs.prepare.outputs.version }}
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: provider/go.mod
+          cache-dependency-path: '**/go.sum'
+      - name: Download from the GitHub release into an empty plugin cache
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          # Raises the GitHub API rate limit for the plugin download.
+          GITHUB_TOKEN: ${{ github.token }}
+        run: make test-release-download VERSION="$VERSION"
+      - if: always()
+        run: make fixture-clean
+
+  publish-npm:
+    name: publish to npm
+    needs: [prepare, verify-plugin]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: read
+      id-token: write # trusted publishing, with provenance
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # Trusted publishing needs npm 11.5.1 or later. No registry-url: with
+          # no token configured, npm authenticates with the workflow's identity.
+          node-version: '24'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+      - name: Publish
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          PRERELEASE: ${{ inputs.prerelease }}
+          REPO: ${{ github.repository }}
+        run: |
+          node -e 'const [a, b, c] = process.argv[1].split(".").map(Number);
+            process.exit(a > 11 || (a === 11 && (b > 5 || (b === 5 && c >= 1))) ? 0 : 1)' "$(npm --version)" ||
+            { echo "::error::npm $(npm --version) is too old for trusted publishing"; exit 1; }
+          tarball="release/packages/moutansos-pulumi-seaweedfs-$VERSION.tgz"
+          tag=latest
+          [ "$PRERELEASE" = true ] && tag=next
+          if npm view "$NPM_PACKAGE@$VERSION" version 2>/dev/null | grep -qxF "$VERSION"; then
+            echo "$NPM_PACKAGE@$VERSION is already published"
+            exit 0
+          fi
+          out="$(npm view "$NPM_PACKAGE" name 2>&1)" || true
+          if grep -q E404 <<<"$out"; then
+            {
+              echo "::error::$NPM_PACKAGE is not on npm yet, and npm only trusts this workflow for an existing package."
+              echo "Publish this version by hand (your npm account needs two-factor authentication):"
+              echo "  gh run download $GITHUB_RUN_ID --repo $REPO --name release --dir release"
+              echo "  npm publish --access public --tag $tag release/packages/moutansos-pulumi-seaweedfs-$VERSION.tgz"
+              echo "Then add the trusted publisher (docs/releasing.md) and re-run the failed jobs."
+            } | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          if ! npm publish "$tarball" --access public --tag "$tag"; then
+            echo "::error::npm refused the publish. Check the package's trusted publisher on npmjs.com: it must name workflow release.yml and environment release, allow npm publish, and not have expired (docs/releasing.md). Then re-run the failed jobs."
+            exit 1
+          fi
+
+  publish-nuget:
+    name: publish to NuGet
+    needs: [prepare, verify-plugin]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: read
+      id-token: write # trusted publishing
+    steps:
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+      - name: Exchange the workflow's identity for a short-lived API key
+        id: nuget
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - name: Publish
+        env:
+          NUGET_API_KEY: ${{ steps.nuget.outputs.NUGET_API_KEY }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          dotnet nuget push "release/packages/Moutansos.Seaweedfs.$VERSION.nupkg" \
+            --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+
+  verify-published:
+    name: install the published SDKs
+    needs: [prepare, publish-npm, publish-nuget]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: v${{ needs.prepare.outputs.version }}
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: provider/go.mod
+          cache-dependency-path: '**/go.sum'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - name: Wait for the registries to serve the new version
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          lower="$(echo "$VERSION" | tr 'A-Z' 'a-z')"
+          for i in $(seq 1 60); do
+            npm_ok=; nuget_ok=
+            npm view "$NPM_PACKAGE@$VERSION" version 2>/dev/null | grep -qxF "$VERSION" && npm_ok=1
+            curl -fsS https://api.nuget.org/v3-flatcontainer/moutansos.seaweedfs/index.json 2>/dev/null |
+              jq -e --arg v "$lower" '.versions | index($v)' >/dev/null && nuget_ok=1
+            if [ -n "$npm_ok" ] && [ -n "$nuget_ok" ]; then exit 0; fi
+            sleep 30
+          done
+          echo "::error::npm or NuGet did not serve $VERSION within 30 minutes"
+          exit 1
+      - name: Run the examples against the published SDKs, with no plugin cached
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          # Passed only to the Pulumi CLI, for the plugin download.
+          GITHUB_TOKEN: ${{ github.token }}
+        run: make test-published VERSION="$VERSION"
+      - if: always()
+        run: make fixture-clean

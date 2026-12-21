@@ -59,6 +59,10 @@ type stack struct {
 	env   []string
 	extra []string // environment for the next commands, set by setEnv
 
+	// downloadPlugin makes the CLI download the plugin as a user's would,
+	// instead of using the local build.
+	downloadPlugin bool
+
 	mu      sync.Mutex
 	outputs []string // every scanned command's output, rechecked at cleanup
 }
@@ -68,9 +72,16 @@ type stack struct {
 // credentials as secret configuration.
 func newStack(t *testing.T, gw *fixture.Gateway, files map[string]string) *stack {
 	t.Helper()
+	return newStackWith(t, gw, files, false)
+}
+
+// newStackWith creates a stack. With downloadPlugin, the project does not
+// point at the local plugin build and the CLI may download plugins.
+func newStackWith(t *testing.T, gw *fixture.Gateway, files map[string]string, downloadPlugin bool) *stack {
+	t.Helper()
 	requireTools(t)
 	root := t.TempDir()
-	s := &stack{t: t, gw: gw, root: root, dir: filepath.Join(root, "project")}
+	s := &stack{t: t, gw: gw, root: root, dir: filepath.Join(root, "project"), downloadPlugin: downloadPlugin}
 	if err := os.Mkdir(filepath.Join(root, "state"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -88,9 +99,11 @@ func newStack(t *testing.T, gw *fixture.Gateway, files map[string]string) *stack
 		"PULUMI_BACKEND_URL=file://"+filepath.Join(root, "state"),
 		"PULUMI_CONFIG_PASSPHRASE="+passphrase,
 		"PULUMI_SKIP_UPDATE_CHECK=true",
-		"PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION=true",
 		"PULUMI_DIY_BACKEND_NO_LEGACY_WARNING=true",
 	)
+	if !downloadPlugin {
+		s.env = append(s.env, "PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION=true")
+	}
 	// Secrets registered later, such as minted access keys, must not appear in
 	// any earlier output either.
 	t.Cleanup(func() {
@@ -120,7 +133,7 @@ func (s *stack) writeFile(name, content string) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		s.t.Fatal(err)
 	}
-	if name == "Pulumi.yaml" {
+	if name == "Pulumi.yaml" && !s.downloadPlugin {
 		content = strings.TrimRight(content, "\n") + "\nplugins:\n  providers:\n    - name: seaweedfs\n      path: " +
 			filepath.Dir(providerBin) + "\n"
 	}

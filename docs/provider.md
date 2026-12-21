@@ -1,7 +1,25 @@
 # Provider reference
 
-The provider is not published yet. To try it, build it from this repository (see
-[Building from source](#building-from-source)).
+## Installation
+
+Releases are published on [GitHub](https://github.com/moutansos/pulumi-seaweedfs/releases).
+Install the SDK for your language; the Pulumi CLI then downloads the matching provider
+plugin from the GitHub release by itself.
+
+| Language | Install |
+| --- | --- |
+| TypeScript, JavaScript | `npm install @moutansos/pulumi-seaweedfs` |
+| .NET | `dotnet add package Moutansos.Seaweedfs` |
+| Go | `go get github.com/moutansos/pulumi-seaweedfs/sdk` |
+| Pulumi YAML | Add `version: <version>` and `pluginDownloadURL: github://api.github.com/moutansos/pulumi-seaweedfs` to a resource's `options`, or run `pulumi plugin install resource seaweedfs <version> --server github://api.github.com/moutansos/pulumi-seaweedfs` |
+| Python, Java, Pulumi HCL | Not in their registries yet; build from this repository (see [Building from source](#building-from-source)) |
+
+Release candidates (`X.Y.Z-rc.N`) are not installed by default: name the version, as in
+`npm install @moutansos/pulumi-seaweedfs@next` or `dotnet add package Moutansos.Seaweedfs
+--prerelease`.
+
+Release archives are not signed; verify them against the SHA-256 sums in each release's
+`checksums.txt`. See [releasing](releasing.md) for how releases are made.
 
 ## Configuration
 
