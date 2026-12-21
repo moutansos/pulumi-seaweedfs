@@ -20,9 +20,9 @@ credentials to the publishing jobs only.
    owner `moutansos`, repository `pulumi-seaweedfs`, workflow file `release.yml`,
    environment `release`, with the scope that allows pushing new packages and versions and
    the glob `Moutansos.Seaweedfs`. A policy that has not been used yet may show as
-   temporarily active for 7 days; the first release makes it permanent. Then add a repository *variable* (not a secret) named
-   `NUGET_USER` holding your nuget.org user name (your profile name, not your email).
-   Consider reserving the `Moutansos.` ID prefix.
+   temporarily active for 7 days; the first release makes it permanent. Then add a
+   repository *variable* (not a secret) named `NUGET_USER` holding your nuget.org user
+   name (your profile name, not your email). Consider reserving the `Moutansos.` ID prefix.
 3. **npm:** npm can only trust a workflow for a package that already exists, so the first
    version is published by hand, once:
    1. Enable two-factor authentication on the npm account `moutansos`, which owns the
