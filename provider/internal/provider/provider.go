@@ -16,9 +16,50 @@ const (
 	Repository = "https://github.com/moutansos/pulumi-seaweedfs"
 	// PluginDownloadURL is where the Pulumi CLI fetches plugin releases.
 	PluginDownloadURL = "github://api.github.com/moutansos/pulumi-seaweedfs"
+	// LogoURL is the package icon, at a fixed commit because SDK generation
+	// downloads it.
+	LogoURL = "https://raw.githubusercontent.com/moutansos/pulumi-seaweedfs/072bdd5a845e285e5054435df5893a9b232fcc25/docs/images/logo.png"
+	// JavaSDKVersion is the com.pulumi:pulumi version the Java SDK builds
+	// against, matching the pinned Java language host.
+	JavaSDKVersion = "1.40.7"
 	// GoImportPath is the import path of the generated Go SDK.
 	GoImportPath = "github.com/moutansos/pulumi-seaweedfs/sdk/go/seaweedfs"
+	// NodePackage, PythonPackage, DotnetNamespace, and JavaPackage name the
+	// SDK packages. They avoid the pulumi and com.pulumi namespaces, which
+	// belong to Pulumi.
+	NodePackage     = "@moutansos/pulumi-seaweedfs"
+	PythonPackage   = "pulumi_seaweedfs"
+	DotnetNamespace = "Moutansos"
+	JavaPackage     = "io.github.moutansos"
 )
+
+// languages is the schema's per-language SDK settings.
+func languages() map[string]any {
+	return map[string]any{
+		"go": map[string]any{
+			"generateResourceContainerTypes": true,
+			"respectSchemaVersion":           true,
+		},
+		"nodejs": map[string]any{
+			"packageName":          NodePackage,
+			"respectSchemaVersion": true,
+		},
+		"python": map[string]any{
+			"packageName":          PythonPackage,
+			"respectSchemaVersion": true,
+			"pyproject":            map[string]any{"enabled": true},
+		},
+		"csharp": map[string]any{
+			"rootNamespace":        DotnetNamespace,
+			"respectSchemaVersion": true,
+		},
+		"java": map[string]any{
+			"basePackage":  JavaPackage,
+			"buildFiles":   "gradle",
+			"dependencies": map[string]any{"com.pulumi:pulumi": JavaSDKVersion},
+		},
+	}
+}
 
 // New returns the provider.
 func New() (p.Provider, error) {
@@ -30,7 +71,10 @@ func New() (p.Provider, error) {
 		WithRepository(Repository).
 		WithPublisher("moutansos").
 		WithNamespace("moutansos").
+		WithLicense("MIT").
+		WithLogoURL(LogoURL).
 		WithPluginDownloadURL(PluginDownloadURL).
+		WithLanguageMap(languages()).
 		WithGoImportPath(GoImportPath).
 		WithConfig(infer.Config(&Config{})).
 		WithResources(

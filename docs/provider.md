@@ -265,7 +265,8 @@ secret. Pulumi refuses to replace a resource that still declares `import`.
 
 ```sh
 make provider        # bin/pulumi-resource-seaweedfs
-make codegen         # schema.json and the Go SDK, with the pinned Pulumi CLI in .tools/
+make codegen         # schema.json and every SDK in sdk/, with the pinned Pulumi CLI in .tools/
+make build-sdks      # npm, Python, and NuGet packages in build/packages, Java in build/maven
 ```
 
 Point a project at the local build in `Pulumi.yaml`:
@@ -277,4 +278,5 @@ plugins:
       path: /path/to/pulumi-seaweedfs/bin
 ```
 
-The [examples](../examples) show the four resources together in Pulumi YAML and Go.
+The [examples](../examples/README.md) show the four resources together in every supported
+language, and how to use the locally built SDK packages.

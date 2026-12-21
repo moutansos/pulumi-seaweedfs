@@ -1,16 +1,21 @@
 #!/usr/bin/env bash
-# Install a pinned Pulumi CLI and YAML language host into DEST, verifying each
-# download against the SHA-256 pinned in pulumi-tools.sha256 next to this script.
-# Usage: install-pulumi.sh <cli-version> <yaml-version> <dest>
+# Install a pinned Pulumi CLI, the YAML, Java, and HCL language hosts, and
+# schema-tools into DEST, verifying each download against the SHA-256 pinned in
+# pulumi-tools.sha256 next to this script.
+# Usage: install-pulumi.sh <cli-version> <yaml-version> <java-version> <hcl-version> <schema-tools-version> <dest>
 set -euo pipefail
 
 pins="$(cd "$(dirname "$0")" && pwd)/pulumi-tools.sha256"
 
 cli_version="$1"
 yaml_version="$2"
-dest="$3"
+java_version="$3"
+hcl_version="$4"
+schema_tools_version="$5"
+dest="$6"
 
-if [[ -x "$dest/pulumi" && -x "$dest/pulumi-language-yaml" ]]; then
+if [[ -x "$dest/pulumi" && -x "$dest/pulumi-language-yaml" && -x "$dest/pulumi-language-java" &&
+	-x "$dest/pulumi-language-hcl" && -x "$dest/schema-tools" ]]; then
 	exit 0
 fi
 
@@ -42,14 +47,27 @@ cli_asset="pulumi-v${cli_version}-${os}-${cli_arch}.tar.gz"
 fetch "https://github.com/pulumi/pulumi/releases/download/v${cli_version}/$cli_asset" "$cli_asset"
 verify "$cli_asset"
 
-yaml_asset="pulumi-language-yaml-v${yaml_version}-${os}-${yaml_arch}.tar.gz"
-fetch "https://github.com/pulumi/pulumi-yaml/releases/download/v${yaml_version}/$yaml_asset" "$yaml_asset"
-verify "$yaml_asset"
-
-mkdir -p "$work/cli" "$work/yaml"
+mkdir -p "$work/cli"
 tar -xzf "$work/$cli_asset" -C "$work/cli"
-tar -xzf "$work/$yaml_asset" -C "$work/yaml"
 mkdir -p "$dest"
 cp "$work"/cli/pulumi/* "$dest"/
-cp "$work/yaml/pulumi-language-yaml" "$dest"/
+
+host() { # <language> <repository> <version>
+	local asset="pulumi-language-$1-v$3-${os}-${yaml_arch}.tar.gz"
+	fetch "https://github.com/pulumi/$2/releases/download/v$3/$asset" "$asset"
+	verify "$asset"
+	mkdir -p "$work/$1"
+	tar -xzf "$work/$asset" -C "$work/$1"
+	cp "$work/$1/pulumi-language-$1" "$dest"/
+}
+host yaml pulumi-yaml "$yaml_version"
+host java pulumi-java "$java_version"
+host hcl pulumi-hcl "$hcl_version"
+
+st_asset="schema-tools-v${schema_tools_version}-${os}-${yaml_arch}.tar.gz"
+fetch "https://github.com/pulumi/schema-tools/releases/download/v${schema_tools_version}/$st_asset" "$st_asset"
+verify "$st_asset"
+mkdir -p "$work/schema-tools"
+tar -xzf "$work/$st_asset" -C "$work/schema-tools"
+cp "$work/schema-tools/schema-tools" "$dest"/
 "$dest/pulumi" version >/dev/null

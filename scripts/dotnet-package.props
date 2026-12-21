@@ -1,0 +1,11 @@
+<!-- Added to the generated .NET SDK when it is packaged (make build-dotnet). -->
+<Project>
+  <PropertyGroup>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>pulumi;seaweedfs;s3;object-storage</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+    <None Include="LICENSE" Pack="true" PackagePath="\" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,3 @@
+name: seaweedfs-example-csharp
+runtime: dotnet
+description: A private bucket, a user that can use only that bucket, and an access key for the user.

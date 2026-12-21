@@ -27,6 +27,7 @@ jobs:
           go-version-file: provider/go.mod
           cache-dependency-path: '**/go.sum'
       - run: make lint
+      - run: make licenses
       - run: make test-unit
 
   codegen:
@@ -43,6 +44,13 @@ jobs:
           cache-dependency-path: '**/go.sum'
       - name: Regenerate schema and SDK with pinned tools
         run: make codegen-check
+      - name: Check schema.json for breaking changes
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_REF"
+          make schema-compat SCHEMA_BASE=FETCH_HEAD
 
   lifecycle:
     name: lifecycle (primary pinned release)
@@ -58,5 +66,39 @@ jobs:
           cache-dependency-path: '**/go.sum'
       - name: Pulumi lifecycle tests
         run: make test-provider
+      - if: always()
+        run: make fixture-clean
+
+  languages:
+    name: examples in every language
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: provider/go.mod
+          cache-dependency-path: '**/go.sum'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '8.0.x'
+      # The generated Java SDK build requests a Java 11 toolchain.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '11'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          gradle-version: '8.14.3'
+      - name: Build every SDK and run every example
+        run: make test-languages
       - if: always()
         run: make fixture-clean

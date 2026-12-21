@@ -369,7 +369,10 @@ func Start(tb testing.TB, opts Options) *Gateway {
 		"-dir=/data",
 		"-ip.bind=0.0.0.0",
 		"-master.volumeSizeLimitMB=64",
-		"-volume.max=16",
+		// Each new bucket grows 7 volumes. Tests run many buckets at once,
+		// and running out answers writes with 500 InternalError. Volume
+		// files are sparse, so the cap costs no disk.
+		"-volume.max=128",
 		"-filer",
 		"-s3",
 		"-s3.config=/etc/seaweedfs/s3.json",
