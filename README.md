@@ -5,13 +5,14 @@
 
 1. A disposable compatibility suite verifies the SeaweedFS S3 and IAM behavior the
    provider needs.
-2. The provider plugin manages `Bucket` resources, with a generated schema and Go SDK
-   and lifecycle tests run through the Pulumi CLI. Users, policies, and access keys
-   come next.
+2. The provider plugin manages buckets, users, inline policies, and access keys, with a
+   generated schema and Go SDK and lifecycle tests run through the Pulumi CLI. SDKs for
+   the other languages and a first release come next.
 
 - [Provider reference](docs/provider.md): configuration, required permissions, and the
-  `Bucket` resource
-- [Examples](examples/README.md): Pulumi YAML and Go
+  `Bucket`, `User`, `UserPolicy`, and `AccessKey` resources
+- [Examples](examples/README.md): a private bucket, a user limited to it, and an access
+  key, in Pulumi YAML and Go
 - [SeaweedFS API compatibility](docs/compatibility.md): tested releases, error codes,
   deviations from AWS, and how the provider must handle them
 - [Minimum supported gateway configuration](docs/gateway-setup.md): required flags and
@@ -22,8 +23,5 @@ The goal is to manage buckets, users, access policies, and credentials on an exi
 [SeaweedFS](https://github.com/seaweedfs/seaweedfs) deployment from Pulumi. The provider
 will be a native Go plugin with a single schema for Go, TypeScript, JavaScript, Python,
 .NET, Java, Pulumi YAML, and Pulumi HCL.
-
-The first end-to-end example will create a private bucket, grant a user access to just
-that bucket, and issue an access key whose secret stays encrypted in Pulumi state.
 
 This is an independent community project.

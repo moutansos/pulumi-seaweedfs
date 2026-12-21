@@ -30,7 +30,7 @@ RELEASE           ?= $(firstword $(RELEASES))
 SEAWEEDFS_IMAGE   ?= $(call image_of,$(RELEASE))
 COMPAT_REPORT_DIR ?= $(CURDIR)/tests/compat/results
 
-GO_MODULES := provider tests sdk examples/bucket-go
+GO_MODULES := provider tests sdk examples/go
 
 .PHONY: tools provider schema sdk-go codegen codegen-check lint test-unit test-provider \
 	pull compat compat-matrix compat-diff fixture-clean

@@ -1,4 +1,4 @@
-module github.com/moutansos/pulumi-seaweedfs/examples/bucket-go
+module github.com/moutansos/pulumi-seaweedfs/examples/go
 
 go 1.26.6
 

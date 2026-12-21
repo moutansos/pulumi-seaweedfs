@@ -182,6 +182,13 @@ func TestErrorMessages(t *testing.T) {
 	if !strings.Contains(err.Error(), "-s3.iam.readOnly=false") {
 		t.Errorf("read-only hint missing: %v", err)
 	}
+	unsupported := apiErr("InvalidAction", "", 400)
+	var re *awshttp.ResponseError
+	errors.As(unsupported, &re)
+	re.Response.Header = http.Header{"Server": {"SeaweedFS 30GB 4.57"}}
+	if got := classify(ctx, "GetAccessKeyLastUsed", unsupported).Error(); !strings.Contains(got, "SeaweedFS 30GB 4.57") {
+		t.Errorf("unsupported error lacks the server version: %q", got)
+	}
 	err = classify(ctx, "HeadBucket", apiErr("NotFound", "", 404))
 	if got := err.Error(); got != "HeadBucket: NotFound (HTTP 404)" {
 		t.Errorf("got %q", got)

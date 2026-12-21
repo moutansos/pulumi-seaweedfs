@@ -142,12 +142,12 @@ secret handling, and cleanup in the documentation for every language.
 
 ### 3. Complete the access workflow
 
-- [ ] Implement `User`, `UserPolicy`, and `AccessKey` in dependency order. Add unit
+- [x] Implement `User`, `UserPolicy`, and `AccessKey` in dependency order. Add unit
   tests for validation, policy normalization, import IDs, diff logic, and redaction.
-- [ ] Run real Pulumi lifecycle tests against the container. Include policy drift,
+- [x] Run real Pulumi lifecycle tests against the container. Include policy drift,
   missing and revoked keys, failed rotation, ambiguous responses, concurrent stacks,
   and credential isolation. Confirm an unchanged update preserves the key ID.
-- [ ] Use synthetic secret markers to check normal state exports, preview output,
+- [x] Use synthetic secret markers to check normal state exports, preview output,
   diagnostics, and CI logs for unintended plaintext. Never publish test state.
 
 ### 4. Verify every language and ship a release candidate

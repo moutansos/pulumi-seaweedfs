@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -57,6 +58,9 @@ type stack struct {
 	dir   string
 	env   []string
 	extra []string // environment for the next commands, set by setEnv
+
+	mu      sync.Mutex
+	outputs []string // every scanned command's output, rechecked at cleanup
 }
 
 // newStack copies files into a new project directory, adds the local plugin to
@@ -71,17 +75,7 @@ func newStack(t *testing.T, gw *fixture.Gateway, files map[string]string) *stack
 		t.Fatal(err)
 	}
 	for name, content := range files {
-		path := filepath.Join(s.dir, name)
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if name == "Pulumi.yaml" {
-			content = strings.TrimRight(content, "\n") + "\nplugins:\n  providers:\n    - name: seaweedfs\n      path: " +
-				filepath.Dir(providerBin) + "\n"
-		}
-		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		s.writeFile(name, content)
 	}
 	passphrase, err := fixture.RandomSecret(24)
 	if err != nil {
@@ -97,6 +91,20 @@ func newStack(t *testing.T, gw *fixture.Gateway, files map[string]string) *stack
 		"PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION=true",
 		"PULUMI_DIY_BACKEND_NO_LEGACY_WARNING=true",
 	)
+	// Secrets registered later, such as minted access keys, must not appear in
+	// any earlier output either.
+	t.Cleanup(func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for _, secret := range gw.Secrets() {
+			for _, out := range s.outputs {
+				if secret != "" && strings.Contains(out, secret) {
+					t.Errorf("a secret appeared in Pulumi CLI output")
+					return
+				}
+			}
+		}
+	})
 	s.must("stack", "init", "test")
 	s.must("config", "set", "seaweedfs:endpoint", gw.Endpoint)
 	s.must("config", "set", "seaweedfs:allowHttp", "true")
@@ -104,6 +112,25 @@ func newStack(t *testing.T, gw *fixture.Gateway, files map[string]string) *stack
 	s.setSecretConfig("seaweedfs:secretAccessKey", gw.AdminSecretAccessKey)
 	return s
 }
+
+// writeFile writes a project file. Pulumi.yaml gets the local plugin path.
+func (s *stack) writeFile(name, content string) {
+	s.t.Helper()
+	path := filepath.Join(s.dir, name)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		s.t.Fatal(err)
+	}
+	if name == "Pulumi.yaml" {
+		content = strings.TrimRight(content, "\n") + "\nplugins:\n  providers:\n    - name: seaweedfs\n      path: " +
+			filepath.Dir(providerBin) + "\n"
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		s.t.Fatal(err)
+	}
+}
+
+// writeProgram replaces the project's Pulumi.yaml.
+func (s *stack) writeProgram(content string) { s.writeFile("Pulumi.yaml", content) }
 
 // cleanEnviron drops variables that could point the provider, the AWS SDK, or
 // the Pulumi CLI at anything other than this test's gateway and state.
@@ -159,6 +186,9 @@ func (s *stack) exec(stdin string, args ...string) (string, error) {
 	cmd.WaitDelay = 10 * time.Second
 	out, err := cmd.CombinedOutput()
 	text := string(out)
+	s.mu.Lock()
+	s.outputs = append(s.outputs, text)
+	s.mu.Unlock()
 	for _, secret := range s.gw.Secrets() {
 		if secret != "" && strings.Contains(text, secret) {
 			s.t.Errorf("pulumi %s printed a secret", args[0])
@@ -190,6 +220,24 @@ func (s *stack) up(extra ...string) string {
 	return s.must(append([]string{"up", "--yes", "--skip-preview"}, extra...)...)
 }
 
+// secretOutput reads a secret stack output in plaintext, registers it as a
+// secret, and keeps it out of the output scan.
+func (s *stack) secretOutput(name string) string {
+	s.t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), commandTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, pulumiBin, "--non-interactive", "--color=never", "stack", "output", "--show-secrets", name)
+	cmd.Dir = s.dir
+	cmd.Env = append(append([]string{}, s.env...), s.extra...)
+	out, err := cmd.Output()
+	if err != nil {
+		s.t.Fatalf("pulumi stack output --show-secrets %s: %v", name, err)
+	}
+	v := strings.TrimSpace(string(out))
+	s.gw.AddSecret(v)
+	return v
+}
+
 func (s *stack) output(name string) string {
 	s.t.Helper()
 	return strings.TrimSpace(s.must("stack", "output", name))
@@ -217,6 +265,29 @@ func (s *stack) resources(typ string) []string {
 		}
 	}
 	return urns
+}
+
+// resourceOutputs returns the outputs of the first resource of type typ.
+func (s *stack) resourceOutputs(typ string) map[string]any {
+	s.t.Helper()
+	var dep struct {
+		Deployment struct {
+			Resources []struct {
+				Type    string         `json:"type"`
+				Outputs map[string]any `json:"outputs"`
+			} `json:"resources"`
+		} `json:"deployment"`
+	}
+	if err := json.Unmarshal([]byte(s.must("stack", "export")), &dep); err != nil {
+		s.t.Fatalf("stack export: %v", err)
+	}
+	for _, r := range dep.Deployment.Resources {
+		if r.Type == typ {
+			return r.Outputs
+		}
+	}
+	s.t.Fatalf("no %s in state", typ)
+	return nil
 }
 
 // stateFiles returns the raw contents of everything in the state backend.

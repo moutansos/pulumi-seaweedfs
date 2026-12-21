@@ -8,6 +8,7 @@ The provider is not published yet. To try it, build it from this repository (see
 | Key | Environment variable | Default | Notes |
 | --- | --- | --- | --- |
 | `seaweedfs:endpoint` | `SEAWEEDFS_ENDPOINT` | none (required) | S3 gateway URL, for example `https://s3.example.com`. No credentials, path, query, or fragment. |
+| `seaweedfs:iamEndpoint` | none | `endpoint` | IAM API URL, if it is not served by the S3 gateway itself. The [connection check](#connection-check) applies to it too, which rules out the [separate listener](compatibility.md#unsupported-separate-iam-listener) started by `weed server -iam`. |
 | `seaweedfs:region` | `SEAWEEDFS_REGION` | `us-east-1` | SigV4 signing region: letters, digits, and hyphens. The gateway does not check it. |
 | `seaweedfs:accessKeyId` | `SEAWEEDFS_ACCESS_KEY_ID` | none (required) | Secret. Set together with `secretAccessKey`. |
 | `seaweedfs:secretAccessKey` | `SEAWEEDFS_SECRET_ACCESS_KEY` | none (required) | Secret. Set together with `accessKeyId`. |
@@ -36,13 +37,14 @@ certificate (Linux and other Unix systems; macOS and Windows use the system stor
 
 ### Connection check
 
-Before its first call to the gateway, each provider instance checks two things:
+Before its first S3 call and its first IAM call, each provider instance checks two things
+against that endpoint:
 
-1. A request signed with a deliberately wrong secret is rejected. A gateway that accepts
+1. A request signed with a deliberately wrong secret is rejected. An endpoint that accepts
    it is not enforcing authentication, so the provider refuses to manage it.
-2. The configured credentials are accepted (`ListBuckets`). A rejected signature or
-   unknown key is reported as a credential problem, rather than as the bare `403` that a
-   `HEAD` request would return.
+2. The configured credentials are accepted (`ListBuckets` for S3, `ListUsers` for IAM). A
+   rejected signature or unknown key is reported as a credential problem, rather than as
+   the bare `403` that a `HEAD` request would return.
 
 ### Configuration that depends on other resources
 
@@ -53,7 +55,8 @@ from another resource's output), preview skips the gateway checks described belo
 ### Changing provider configuration
 
 Configuration changes update the provider in place and never replace the resources it
-manages, so rotating credentials or changing a timeout leaves buckets untouched.
+manages, so rotating credentials or changing a timeout leaves buckets, users, policies,
+and keys untouched.
 
 `pulumi refresh` and `pulumi destroy` configure each provider from the inputs saved in
 state by the last update, not from the current stack configuration. After rotating the
@@ -61,8 +64,8 @@ provider's credentials, run `pulumi up` before retiring the old key, or use
 `pulumi refresh --run-program`.
 
 Changing `endpoint` to a different gateway is not a migration. The provider then looks
-for the stack's buckets on the new gateway: refresh drops the ones it cannot find, and
-the next update creates them empty there. To move resources between gateways, use
+for the stack's resources on the new gateway: refresh drops the ones it cannot find, and
+the next update creates them there, with new keys. To move resources between gateways, use
 `pulumi state` commands and imports.
 
 ## Required permissions
@@ -75,9 +78,29 @@ The provider's identity needs administrator rights on the gateway:
 | Read a bucket (`HeadBucket`) | `Read` on the bucket |
 | Check that a bucket is empty before deletion | `List` (objects and versions) and `Read` (multipart uploads) on the bucket |
 | Delete a bucket | `DeleteBucket` on the bucket, or `Admin` |
+| Users, inline policies, and access keys | `Admin` (IAM administration) |
 
 An identity with the `Admin` action, or an IAM policy allowing `s3:*` on `*`, covers
-everything. See [gateway setup](gateway-setup.md) for the bootstrap identity.
+everything. See [gateway setup](gateway-setup.md) for the bootstrap identity. IAM writes
+also need the gateway started with `-s3.iam.readOnly=false`; otherwise every user, policy,
+and key change fails with an error that names the flag.
+
+Start the gateway with `-s3.iam.selfServiceRequiresGrant=true` as well. Without it, every
+key the provider issues can mint further keys for its own user, which the provider does not
+track and which then block deleting the user.
+
+## Names and import IDs
+
+| Resource | Import ID | Name rules |
+| --- | --- | --- |
+| `Bucket` | `<name>` | S3 bucket naming rules; `filemeta` is reserved |
+| `User` | `<name>` | 1 to 64 letters, digits, and `_+=,.@-` |
+| `UserPolicy` | `<userName>/<name>` | Policy name: 1 to 128 letters, digits, and `_+=,.@-` |
+| `AccessKey` | `<userName>/<accessKeyId>` | Key IDs are 4 to 128 letters and digits |
+
+None of these names can contain `/`, so compound IDs split unambiguously at it. SeaweedFS
+does not validate user names itself (a `/` creates a user it can never find again), so
+the provider checks every name during preview.
 
 ## `seaweedfs:index:Bucket`
 
@@ -136,6 +159,108 @@ resources:
 
 Importing a bucket that does not exist fails.
 
+## `seaweedfs:index:User`
+
+A user with no permissions of its own. Grant access with `UserPolicy`.
+
+| Property | Kind | Description |
+| --- | --- | --- |
+| `name` | input, required | User name. Changing it replaces the user. |
+| `arn` | output | ARN reported by the gateway, `arn:aws:iam::<account>:user/<name>`. |
+
+- **Preview** and **create** behave like `Bucket`: an existing user is reported with import
+  instructions and never adopted. `CreateUser` is never retried.
+- **Delete** refuses while the user has inline policies or access keys, and names them.
+  SeaweedFS would otherwise delete inline policies silently with the user, and the provider
+  never removes policies or keys that are not managed as resources. In one stack, Pulumi
+  deletes a user's `UserPolicy` and `AccessKey` resources first, so this only stops
+  deletion when something else added them. A user that is already gone counts as deleted.
+  The check and the deletion are separate calls: a policy added between them is deleted
+  with the user.
+- Do not import the gateway's bootstrap identity from its `-s3.config` file. IAM lists it,
+  but it is not an ordinary user.
+
+## `seaweedfs:index:UserPolicy`
+
+An inline policy of a user.
+
+| Property | Kind | Description |
+| --- | --- | --- |
+| `userName` | input, required | Owner. Changing it replaces the policy. |
+| `name` | input, required | Policy name. Changing it replaces the policy. |
+| `policy` | input, required | Policy document as a JSON string. Changing it updates the policy in place. |
+
+SeaweedFS accepts only statements that **allow S3 actions on S3 resources**. Preview
+rejects `Deny`, `NotAction`, `NotResource`, `Principal`, actions not of the form
+`s3:<Name>` (the prefix is case-sensitive), resources other than `*` and
+`arn:aws:s3:::<bucket>...`, and fields other than `Version` and `Statement` at the top level
+and `Sid`, `Effect`, `Action`, `Resource`, and `Condition` in a statement. `Version` is
+required, and condition values must be strings or lists of strings. The gateway would reject
+some of these and silently ignore or drop the others. It rejects unknown S3 action names
+itself. A statement allowing `s3:*` on every resource (`*` or
+`arn:aws:s3:::*`) makes the user a gateway administrator, **including IAM**: it can create
+users and keys. Preview warns about it.
+
+- Documents are compared after normalizing whitespace, key order, an empty `Sid`, and
+  single values versus one-element lists (`Statement`, `Action`, `Resource`, and condition
+  values).
+  The gateway returns documents in its own form, so this keeps refresh from reporting
+  drift that is not there. List order is significant.
+- **Refresh** records the gateway's document when it differs; the next update restores the
+  program's document.
+- **Create** fails if the user already has an inline policy with this name, and points to
+  `pulumi import`. SeaweedFS has no create-only call, so the provider checks and then
+  writes: a policy someone else creates in between is overwritten.
+- **Delete** removes only this policy. A missing policy or user counts as deleted.
+
+## `seaweedfs:index:AccessKey`
+
+An access key for a user.
+
+| Property | Kind | Description |
+| --- | --- | --- |
+| `userName` | input, required | Owner. Changing it replaces the key. |
+| `rotationId` | input, optional | Any value. Changing it replaces the key. |
+| `accessKeyId` | output | Key ID. |
+| `secretAccessKey` | output, secret | Secret. Encrypted in state. Not set for imported keys. |
+| `status` | output | Status reported by the gateway, for example `Active`. |
+
+- **Preview** never creates a key; its outputs are unknown until `up`.
+- **Create** issues the key once. Refresh, import, and unchanged updates never rotate it.
+- **Refresh** keeps the secret in state while the gateway still lists the key ID. A key
+  that was revoked, or whose user was deleted, is removed from state, and the next update
+  issues a new one. The gateway lists no keys for a missing user, so a key counts as gone
+  only after `GetUser` has answered too.
+- **Delete** revokes only this key, then confirms it is gone. SeaweedFS reports success for
+  any key ID, so success alone proves nothing.
+
+### Rotation
+
+Change `rotationId`. The new key is created before the old one is revoked; SeaweedFS
+allows more than two keys per user (the compatibility suite checks two, and saw six). If
+creating the new key fails, the old key stays in state and keeps working. For consumers
+that need time to switch, declare two `AccessKey` resources and change one `rotationId` at
+a time.
+
+### Lost responses
+
+The provider generates each key's ID and secret with a cryptographic random generator and
+sends them to the gateway (a SeaweedFS extension), so it knows the key ID before the
+request. If the response is lost (a timeout, reset connection, `5xx`, or a canceled
+operation), it lists the user's keys: a listed key means creation succeeded. Otherwise it
+retries with the **same** ID and secret, and lists the keys once more after the last
+attempt. If the gateway answers that the ID is taken, which for a fresh random ID means an
+earlier or replayed request created it, the listing decides whether the key is the user's.
+It never creates a second key or revokes a key it did not create. If the outcome still
+cannot be settled, the error names the user and the key ID to check and delete.
+
+### Importing keys
+
+The import ID is `<userName>/<accessKeyId>`. A key's secret cannot be read back, so an
+imported key has no `secretAccessKey`. To get one, remove the `import` option from the
+program and set `rotationId`: the imported key is replaced by a new key with a known
+secret. Pulumi refuses to replace a resource that still declares `import`.
+
 ## Building from source
 
 ```sh
@@ -152,4 +277,4 @@ plugins:
       path: /path/to/pulumi-seaweedfs/bin
 ```
 
-The [examples](../examples) show a bucket in Pulumi YAML and Go.
+The [examples](../examples) show the four resources together in Pulumi YAML and Go.

@@ -345,11 +345,11 @@ func TestBucket(t *testing.T) {
 	})
 
 	t.Run("YAMLExample", func(t *testing.T) {
-		runExample(t, gw, "bucket-yaml")
+		runExample(t, gw, "yaml")
 	})
 
 	t.Run("GoExample", func(t *testing.T) {
-		runExample(t, gw, "bucket-go")
+		runExample(t, gw, "go")
 	})
 }
 
@@ -438,8 +438,9 @@ func runExample(t *testing.T, gw *fixture.Gateway, dir string) {
 			t.Fatalf("go mod edit: %v\n%s", err, out)
 		}
 	}
-	name := fixture.RandomName("ex-", 12)
+	name, user := fixture.RandomName("ex-", 12), fixture.RandomName("ex-", 8)
 	s.must("config", "set", "bucketName", name)
+	s.must("config", "set", "userName", user)
 	s.up()
 	if !bucketExists(t, gw, name) {
 		t.Fatal("example did not create its bucket")
@@ -447,10 +448,15 @@ func runExample(t *testing.T, gw *fixture.Gateway, dir string) {
 	if got := s.output("arn"); got != "arn:aws:s3:::"+name {
 		t.Errorf("arn = %q", got)
 	}
+	key := fixture.Credentials{AccessKeyID: s.output("accessKeyId"), SecretAccessKey: s.secretOutput("secretAccessKey")}
+	assertKeyScopedTo(t, gw, key, name, false)
 	s.must("up", "--yes", "--expect-no-changes")
+	if got := s.output("accessKeyId"); got != key.AccessKeyID {
+		t.Errorf("an unchanged update replaced the key: %s -> %s", key.AccessKeyID, got)
+	}
 	s.must("destroy", "--yes", "--skip-preview")
-	if bucketExists(t, gw, name) {
-		t.Fatal("destroy left the example bucket")
+	if bucketExists(t, gw, name) || userExists(t, gw, user) {
+		t.Fatal("destroy left the example's bucket or user")
 	}
 }
 

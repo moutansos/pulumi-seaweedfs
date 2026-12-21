@@ -68,11 +68,7 @@ func (*Bucket) Check(ctx context.Context, req infer.CheckRequest) (infer.CheckRe
 	if err != nil {
 		return infer.CheckResponse[BucketArgs]{Inputs: args, Failures: failures}, err
 	}
-	if v, ok := req.NewInputs.GetOk("name"); ok && v.IsString() {
-		if verr := client.ValidateBucketName(v.AsString()); verr != nil {
-			failures = append(failures, p.CheckFailure{Property: "name", Reason: verr.Error()})
-		}
-	}
+	failures = append(failures, checkString(req.NewInputs, "name", client.ValidateBucketName)...)
 	return infer.CheckResponse[BucketArgs]{Inputs: args, Failures: failures}, nil
 }
 

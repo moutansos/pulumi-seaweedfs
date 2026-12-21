@@ -27,7 +27,7 @@ Each suite runs against its own gateway:
 
 | Suite | Gateway flags beyond the base | 4.58 | 4.57 |
 | --- | --- | --- | --- |
-| `writable` | `-s3.iam.readOnly=false` | Pass (232 required checks) | Pass (232) |
+| `writable` | `-s3.iam.readOnly=false` | Pass (237 required checks) | Pass (237) |
 | `iam-readonly-default` | none | Pass | Pass |
 | `self-service-requires-grant` | `-s3.iam.readOnly=false -s3.iam.selfServiceRequiresGrant=true` | Pass | Pass |
 | `standalone-iam` | `-s3.iam.readOnly=false -iam` (informational only) | See [unsupported](#unsupported-separate-iam-listener) | Same |
@@ -101,7 +101,7 @@ See [deviations from AWS](#deviations-from-aws-and-required-provider-handling).
 | `DeleteUserPolicy`, missing user | 404 `NoSuchEntity` | yes |
 | `DeleteUserPolicy`, **missing policy** | **Success** (AWS: `NoSuchEntity`) | no |
 | `GetUserPolicy` document encoding | Plain JSON, **not URL-encoded** (AWS URL-encodes it) | no |
-| `GetUserPolicy` document form | Re-serialized: key order `Version`, `Statement`, `Sid`, `Effect`, `Action`, `Resource`; whitespace removed; **one-element arrays become strings**. Array order and `Condition` blocks are preserved. | Equivalent after normalization: yes |
+| `GetUserPolicy` document form | Re-serialized: key order `Version`, `Statement`, `Sid`, `Effect`, `Action`, `Resource`; whitespace removed; **one-element arrays become strings**, including condition values. A missing `Version` comes back as `""`; an empty `Sid`, a top-level `Id`, and other fields the gateway does not model are dropped. Array order and condition operators and keys are preserved. | Equivalent after normalization: yes |
 
 ### Access keys
 
@@ -114,7 +114,7 @@ See [deviations from AWS](#deviations-from-aws-and-required-provider-handling).
 | Keys per user | At least 6 accepted (AWS limit: 2). The probe stops at 6. | 2 or more: yes |
 | `DeleteAccessKey`, **unknown key, missing user, or another user's key** | **Success, no change.** Another user's key is kept. | key kept: yes |
 | `UpdateAccessKey` to `Inactive` | Key is rejected with `InvalidAccessKeyId` on the first attempt | no |
-| Caller-supplied `AccessKeyId` and `SecretAccessKey` (SeaweedFS extension) | Accepted. Reusing the ID returns 409 `EntityAlreadyExists`. An ID alone returns 400 `InvalidInput`. | no |
+| Caller-supplied `AccessKeyId` and `SecretAccessKey` (SeaweedFS extension) | Accepted; the key authenticates. Reusing the ID returns 409 `EntityAlreadyExists` and adds no key. An ID alone returns 400 `InvalidInput`. | yes, except the ID-only case: the provider depends on it |
 
 ### Access boundaries of an issued key
 
@@ -206,7 +206,7 @@ reject any IAM endpoint that accepts an invalid signature.
 | 12 | The static bootstrap identity is visible through IAM. | Document that it must not be imported. A later release may add an explicit deny list. |
 | 13 | Self-service key management is on by default. | Recommend `-s3.iam.selfServiceRequiresGrant=true`. The resource docs explain the risk. |
 | 14 | No two-key limit. | Create-before-delete replacement works. Two-step rotation with two named `AccessKey` resources also works. |
-| 15 | Caller-supplied key IDs are supported. | Option for ambiguous creates: generate the ID (and therefore the secret) locally, then resolve a lost response with `ListAccessKeys`. The `AccessKey` design must still choose between this and server-generated secrets. |
+| 15 | Caller-supplied key IDs are supported. | Implemented: the provider generates each key's ID and secret, settles a lost response with `ListAccessKeys`, and retries with the same ID, so it never creates a second key. See `AccessKey` in the [provider reference](provider.md#lost-responses). |
 | 16 | The signing region is not checked. | Keep the `us-east-1` default. A region mismatch cannot reveal a misconfigured endpoint. |
 | 17 | The IAM read-only default fails with `AccessDenied`. | When `AccessDenied` carries `IAM write operations are disabled`, report a configuration error that names `-s3.iam.readOnly=false`. |
 | 18 | `HeadBucket` and `HeadObject` errors have no body: codes `NotFound` and `Forbidden`. | Classify HEAD responses by HTTP status. |

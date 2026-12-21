@@ -886,27 +886,27 @@ func (e *env) testKeyEdgeCases(t *testing.T, user string, key fixture.Credential
 			e.rec.ok("iam.DeleteAccessKey.extra", err)
 		}
 
-		// SeaweedFS extension: caller-supplied key IDs. This lets a client name
-		// a key before creating it and later check whether creation happened.
+		// SeaweedFS extension: caller-supplied key IDs. The provider depends on
+		// it: it names a key before creating it, so after a lost response it can
+		// check whether creation happened and retry without making a second key.
 		suppliedID, _ := fixture.RandomAccessKeyID()
 		suppliedSecret, _ := fixture.RandomSecret(40)
 		e.rec.secret(suppliedSecret)
 		form := url.Values{"Action": {"CreateAccessKey"}, "UserName": {user}, "AccessKeyId": {suppliedID}, "SecretAccessKey": {suppliedSecret}}
 		status, body, err := e.raw(e.admin, form)
-		if err := rawResult(status, body, err); err == nil {
-			e.rec.observe("iam.CreateAccessKey.callerSuppliedId", nil, "returned id matches: "+fmt.Sprint(strings.Contains(body, suppliedID)))
+		if e.rec.ok("iam.CreateAccessKey.callerSuppliedId", rawResult(status, body, err)) {
+			e.rec.require("iam.CreateAccessKey.callerSuppliedId.returned", strings.Contains(body, suppliedID), "response names the supplied ID")
 			status, body, err = e.raw(e.admin, form)
-			e.rec.observe("iam.CreateAccessKey.callerSuppliedId.repeat", rawResult(status, body, err), "")
+			e.rec.fails("iam.CreateAccessKey.callerSuppliedId.repeat", rawResult(status, body, err), http.StatusConflict, "EntityAlreadyExists")
 			list, err := admin.ListAccessKeys(c, &iam.ListAccessKeysInput{UserName: &user})
 			if e.rec.ok("iam.ListAccessKeys.callerSuppliedId", err) {
 				e.rec.require("iam.ListAccessKeys.callerSuppliedId.found", slices.Contains(keyIDs(list), suppliedID), "")
+				e.rec.require("iam.ListAccessKeys.callerSuppliedId.once", countOf(keyIDs(list), suppliedID) == 1, "the repeat added no key")
 			}
 			sk := fixture.Credentials{AccessKeyID: suppliedID, SecretAccessKey: suppliedSecret}
-			e.rec.observe("s3.callerSuppliedKeyAuthenticates", e.waitAuthenticates(sk), "")
+			e.rec.ok("s3.callerSuppliedKeyAuthenticates", e.waitAuthenticates(sk))
 			_, err = admin.DeleteAccessKey(c, &iam.DeleteAccessKeyInput{UserName: &user, AccessKeyId: &suppliedID})
 			e.rec.ok("iam.DeleteAccessKey.callerSuppliedId", err)
-		} else {
-			e.rec.observe("iam.CreateAccessKey.callerSuppliedId", err, "")
 		}
 		// Caller-supplied ID without a secret: does the server generate the secret?
 		idOnly, _ := fixture.RandomAccessKeyID()
@@ -1267,4 +1267,14 @@ func anonymous(endpoint, method, path string) (int, string, error) {
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 	return resp.StatusCode, string(body), nil
+}
+
+func countOf(ids []string, id string) int {
+	n := 0
+	for _, v := range ids {
+		if v == id {
+			n++
+		}
+	}
+	return n
 }

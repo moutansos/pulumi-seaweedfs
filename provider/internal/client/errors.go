@@ -66,6 +66,7 @@ type Error struct {
 	Op     string // operation, for example "CreateBucket"
 	Code   string // gateway error code, if any
 	Status int    // HTTP status, if any
+	Server string // the response's Server header, which names the SeaweedFS version
 	Err    error
 }
 
@@ -94,6 +95,12 @@ func (e *Error) Error() string {
 		b.WriteString(". Check the provider's accessKeyId and secretAccessKey")
 	case ClassAccessDenied:
 		b.WriteString(". The provider's credentials lack permission for this operation")
+	case ClassUnsupported:
+		server := e.Server
+		if server == "" {
+			server = "version unknown"
+		}
+		fmt.Fprintf(&b, ". The gateway (%s) does not support this operation; see docs/compatibility.md for tested releases", server)
 	}
 	return b.String()
 }
@@ -133,6 +140,9 @@ func classify(ctx context.Context, op string, err error) error {
 	var re *awshttp.ResponseError
 	if errors.As(err, &re) {
 		e.Status = re.HTTPStatusCode()
+		if re.Response != nil {
+			e.Server = re.Response.Header.Get("Server")
+		}
 	}
 	var ae smithy.APIError
 	if errors.As(err, &ae) {

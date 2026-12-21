@@ -49,6 +49,10 @@
         "type": "string",
         "description": "URL of the SeaweedFS S3 gateway, for example `https://s3.example.com`. Defaults to the `SEAWEEDFS_ENDPOINT` environment variable. Must not contain credentials, a path, or a query."
       },
+      "iamEndpoint": {
+        "type": "string",
+        "description": "URL of the IAM API. Defaults to `endpoint`, where the gateway serves its embedded IAM API. The provider refuses any IAM endpoint that accepts a request signed with an invalid secret, which rules out the separate listener started by `weed server -iam`."
+      },
       "region": {
         "type": "string",
         "description": "SigV4 signing region. Defaults to the `SEAWEEDFS_REGION` environment variable, then `us-east-1`."
@@ -79,6 +83,10 @@
         "type": "string",
         "description": "URL of the SeaweedFS S3 gateway, for example `https://s3.example.com`. Defaults to the `SEAWEEDFS_ENDPOINT` environment variable. Must not contain credentials, a path, or a query."
       },
+      "iamEndpoint": {
+        "type": "string",
+        "description": "URL of the IAM API. Defaults to `endpoint`, where the gateway serves its embedded IAM API. The provider refuses any IAM endpoint that accepts a request signed with an invalid secret, which rules out the separate listener started by `weed server -iam`."
+      },
       "region": {
         "type": "string",
         "description": "SigV4 signing region. Defaults to the `SEAWEEDFS_REGION` environment variable, then `us-east-1`."
@@ -107,6 +115,10 @@
         "type": "string",
         "description": "URL of the SeaweedFS S3 gateway, for example `https://s3.example.com`. Defaults to the `SEAWEEDFS_ENDPOINT` environment variable. Must not contain credentials, a path, or a query."
       },
+      "iamEndpoint": {
+        "type": "string",
+        "description": "URL of the IAM API. Defaults to `endpoint`, where the gateway serves its embedded IAM API. The provider refuses any IAM endpoint that accepts a request signed with an invalid secret, which rules out the separate listener started by `weed server -iam`."
+      },
       "region": {
         "type": "string",
         "description": "SigV4 signing region. Defaults to the `SEAWEEDFS_REGION` environment variable, then `us-east-1`."
@@ -123,6 +135,54 @@
     }
   },
   "resources": {
+    "seaweedfs:index:AccessKey": {
+      "description": "An access key of a SeaweedFS user.\n\nThe key is created once and never rotated by refresh, import, or an unchanged update. `secretAccessKey` is a secret output, encrypted in state. To rotate, change `rotationId`: the new key is created before the old one is revoked. For consumers that need overlap, use two `AccessKey` resources and retire one at a time.\n\nDeleting the resource revokes only this key.\n\nThe provider generates the key ID and secret and sends them to the gateway. If a response is lost, it checks whether the key was created before retrying with the same ID, so it never creates a second key. If it still cannot tell, the error names the key ID to check.\n\n## Import\n\nThe import ID is `\u003cuserName\u003e/\u003caccessKeyId\u003e`. The secret of an imported key cannot be recovered, so `secretAccessKey` is not set; set `rotationId` to replace the key with one whose secret is known.\n\n```sh\npulumi import seaweedfs:index:AccessKey \u003cresource name\u003e \u003cuser name\u003e/\u003caccess key ID\u003e\n```\n",
+      "properties": {
+        "accessKeyId": {
+          "type": "string",
+          "description": "Access key ID."
+        },
+        "rotationId": {
+          "type": "string",
+          "description": "Any value. Changing it replaces the key with a new one, created before the old key is revoked.",
+          "replaceOnChanges": true
+        },
+        "secretAccessKey": {
+          "type": "string",
+          "description": "Secret access key. Not set for imported keys.",
+          "secret": true
+        },
+        "status": {
+          "type": "string",
+          "description": "Key status reported by the gateway, for example `Active`."
+        },
+        "userName": {
+          "type": "string",
+          "description": "Name of the user the key belongs to. Changing it replaces the key.",
+          "replaceOnChanges": true
+        }
+      },
+      "required": [
+        "userName",
+        "accessKeyId",
+        "status"
+      ],
+      "inputProperties": {
+        "rotationId": {
+          "type": "string",
+          "description": "Any value. Changing it replaces the key with a new one, created before the old key is revoked.",
+          "replaceOnChanges": true
+        },
+        "userName": {
+          "type": "string",
+          "description": "Name of the user the key belongs to. Changing it replaces the key.",
+          "replaceOnChanges": true
+        }
+      },
+      "requiredInputs": [
+        "userName"
+      ]
+    },
     "seaweedfs:index:Bucket": {
       "description": "A private bucket on a SeaweedFS S3 gateway.\n\nThe bucket is created with the gateway's default, owner-only access. Changing `name` replaces the bucket. Deleting the resource fails while the bucket holds objects, object versions, or incomplete multipart uploads; the provider never empties a bucket. Use the `protect` resource option for buckets that must outlive the stack.\n\n## Import\n\nImport an existing bucket by name:\n\n```sh\npulumi import seaweedfs:index:Bucket \u003cresource name\u003e \u003cbucket name\u003e\n```\n",
       "properties": {
@@ -149,6 +209,79 @@
       },
       "requiredInputs": [
         "name"
+      ]
+    },
+    "seaweedfs:index:User": {
+      "description": "A user on a SeaweedFS S3 gateway, with no permissions of its own.\n\nGrant access with `UserPolicy` and issue credentials with `AccessKey`. Changing `name` replaces the user. Deleting the resource fails while the user still has inline policies or access keys, because SeaweedFS would silently delete the policies with the user.\n\n## Import\n\nImport an existing user by name. Do not import the gateway's bootstrap identity from its `-s3.config` file.\n\n```sh\npulumi import seaweedfs:index:User \u003cresource name\u003e \u003cuser name\u003e\n```\n",
+      "properties": {
+        "arn": {
+          "type": "string",
+          "description": "ARN of the user, as reported by the gateway."
+        },
+        "name": {
+          "type": "string",
+          "description": "Name of the user: 1 to 64 letters, digits, and `_+=,.@-`. Changing it replaces the user.",
+          "replaceOnChanges": true
+        }
+      },
+      "required": [
+        "name",
+        "arn"
+      ],
+      "inputProperties": {
+        "name": {
+          "type": "string",
+          "description": "Name of the user: 1 to 64 letters, digits, and `_+=,.@-`. Changing it replaces the user.",
+          "replaceOnChanges": true
+        }
+      },
+      "requiredInputs": [
+        "name"
+      ]
+    },
+    "seaweedfs:index:UserPolicy": {
+      "description": "An inline policy of a SeaweedFS user.\n\nSeaweedFS accepts only `Allow` statements with S3 actions (`s3:...`) on S3 resources (`arn:aws:s3:::...` or `*`). `Deny`, `NotAction`, `NotResource`, and `Principal` are rejected during preview. A statement allowing `s3:*` on every resource makes the user a gateway administrator, including IAM; preview warns about it.\n\nChanging `policy` updates it in place. Documents are compared after normalizing whitespace, key order, and single values versus one-element lists, so the gateway's reformatting is not reported as drift. Changing `userName` or `name` replaces the policy. Creating the resource fails if the user already has an inline policy with this name.\n\n## Import\n\nThe import ID is `\u003cuserName\u003e/\u003cname\u003e`:\n\n```sh\npulumi import seaweedfs:index:UserPolicy \u003cresource name\u003e \u003cuser name\u003e/\u003cpolicy name\u003e\n```\n",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Name of the policy: 1 to 128 letters, digits, and `_+=,.@-`. Changing it replaces the policy.",
+          "replaceOnChanges": true
+        },
+        "policy": {
+          "type": "string",
+          "description": "Policy document as a JSON string, for example from `JSON.stringify` or `fn::toJSON`."
+        },
+        "userName": {
+          "type": "string",
+          "description": "Name of the user the policy belongs to. Changing it replaces the policy.",
+          "replaceOnChanges": true
+        }
+      },
+      "required": [
+        "userName",
+        "name",
+        "policy"
+      ],
+      "inputProperties": {
+        "name": {
+          "type": "string",
+          "description": "Name of the policy: 1 to 128 letters, digits, and `_+=,.@-`. Changing it replaces the policy.",
+          "replaceOnChanges": true
+        },
+        "policy": {
+          "type": "string",
+          "description": "Policy document as a JSON string, for example from `JSON.stringify` or `fn::toJSON`."
+        },
+        "userName": {
+          "type": "string",
+          "description": "Name of the user the policy belongs to. Changing it replaces the policy.",
+          "replaceOnChanges": true
+        }
+      },
+      "requiredInputs": [
+        "userName",
+        "name",
+        "policy"
       ]
     }
   }

@@ -1,3 +1,0 @@
-name: seaweedfs-bucket-go
-runtime: go
-description: Create a private bucket on a SeaweedFS S3 gateway.
