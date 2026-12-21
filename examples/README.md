@@ -15,12 +15,12 @@ Each one reads the optional `bucketName` and `userName` settings and exports `bu
 | --- | --- | --- | --- |
 | [`yaml`](yaml) | Pulumi YAML | none | pulumi-language-yaml 1.41.0 |
 | [`hcl`](hcl) | Pulumi HCL | none | pulumi-language-hcl 0.21.0 |
-| [`go`](go) | Go | `github.com/moutansos/pulumi-seaweedfs/sdk` | Go 1.26 |
+| [`go`](go) | Go | `github.com/moutansos/pulumi-seaweedfs/sdk` | Go 1.27 (1.26.6 or later required) |
 | [`typescript`](typescript) | TypeScript (strict) | `@moutansos/pulumi-seaweedfs` | Node.js 22, TypeScript 5.9 |
 | [`javascript`](javascript) | JavaScript, no build step | `@moutansos/pulumi-seaweedfs` | Node.js 22 |
 | [`python`](python) | Python | `pulumi-seaweedfs` | Python 3.12 |
-| [`csharp`](csharp) | C# | `Moutansos.Seaweedfs` | .NET 8 |
-| [`fsharp`](fsharp) | F# | `Moutansos.Seaweedfs` | .NET 8 |
+| [`csharp`](csharp) | C# | `Moutansos.Seaweedfs` | .NET 10 |
+| [`fsharp`](fsharp) | F# | `Moutansos.Seaweedfs` | .NET 10 |
 | [`java`](java) | Java | `io.github.moutansos:seaweedfs` | JDK 11, Gradle 8.14 |
 
 All were tested with Pulumi CLI 3.282.0 against SeaweedFS 4.57 and 4.58.
@@ -46,14 +46,17 @@ Then point the example at the local builds:
   ```
 
 - **TypeScript and JavaScript:** `npm install /path/to/pulumi-seaweedfs/build/packages/moutansos-pulumi-seaweedfs-<version>.tgz`
-- **Python:** `venv/bin/pip install --find-links /path/to/pulumi-seaweedfs/build/packages -r requirements.txt`
-- **C# and F#:** add `build/packages` as a package source in a `nuget.config`.
+- **Python:** `python3 -m venv venv`, then
+  `venv/bin/pip install /path/to/pulumi-seaweedfs/build/packages/pulumi_seaweedfs-*.whl -r requirements.txt`
+- **C# and F#:** add `build/packages` as a package source in a `nuget.config`. NuGet caches
+  packages by version in `~/.nuget/packages`, so after rebuilding the SDK without changing
+  its version, delete `~/.nuget/packages/moutansos.seaweedfs` before building again.
 - **Java:** add `maven { url = uri("/path/to/pulumi-seaweedfs/build/maven") }` to
   `repositories` in `build.gradle`.
 - **Go:** `go mod edit -replace=github.com/moutansos/pulumi-seaweedfs/sdk=/path/to/pulumi-seaweedfs/sdk`
-- **HCL:** `required_providers` names the native provider `pulumi/seaweedfs`. Until the
-  provider is listed in the Pulumi Registry, `pulumi install` cannot download it, so use
-  the local plugin path above.
+- **HCL:** `required_providers` declares the native provider as
+  `pulumi/moutansos/seaweedfs`. Until the provider is listed in the Pulumi Registry,
+  `pulumi install` cannot download it, so use the local plugin path above.
 
 ## Run
 

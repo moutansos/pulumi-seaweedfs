@@ -16,7 +16,7 @@ You need Go (see `provider/go.mod`), Docker, `make`, `curl`, and `jq`. `make too
 installs the pinned Pulumi CLI and language hosts into `.tools/`, verified against the
 checksums in `scripts/pulumi-tools.sha256`.
 
-Building and testing every SDK also needs Node.js 22, Python 3.12, the .NET 8 SDK,
+Building and testing every SDK also needs Node.js 22, Python 3.12, the .NET 10 SDK,
 JDK 11, and Gradle 8.14. The [examples](examples/README.md) list the tested versions.
 
 | Command | What it does |

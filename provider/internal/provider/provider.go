@@ -43,6 +43,9 @@ func languages() map[string]any {
 		"nodejs": map[string]any{
 			"packageName":          NodePackage,
 			"respectSchemaVersion": true,
+			// Exact build tool versions, so building the SDK is repeatable.
+			"typescriptVersion": "5.9.3",
+			"devDependencies":   map[string]any{"@types/node": "22.20.8"},
 		},
 		"python": map[string]any{
 			"packageName":          PythonPackage,

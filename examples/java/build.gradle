@@ -13,6 +13,7 @@ java {
 }
 
 dependencies {
+    implementation("com.google.code.gson:gson:2.15.0")
     implementation("com.pulumi:pulumi:1.40.7")
     implementation("io.github.moutansos:seaweedfs:0.0.1-alpha.0")
 }

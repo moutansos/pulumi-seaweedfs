@@ -74,10 +74,14 @@ schema-compat: tools
 	@mkdir -p '$(BUILD_DIR)'
 	git show '$(SCHEMA_BASE):schema.json' > '$(BUILD_DIR)/schema-base.json'
 	@'$(PULUMI_DIR)/schema-tools' compare -p seaweedfs --old-path '$(BUILD_DIR)/schema-base.json' --new-path schema.json
-	@if ! '$(PULUMI_DIR)/schema-tools' compare -p seaweedfs --old-path '$(BUILD_DIR)/schema-base.json' \
+	@breaking=; \
+	if ! '$(PULUMI_DIR)/schema-tools' compare -p seaweedfs --old-path '$(BUILD_DIR)/schema-base.json' \
 		--new-path schema.json --json --summary | jq -e '.summary | length == 0' >/dev/null; then \
-		if [ -n '$(ALLOW_BREAKING)' ]; then echo "breaking changes allowed by ALLOW_BREAKING"; \
-		else echo "schema.json has breaking changes against $(SCHEMA_BASE)"; exit 1; fi; \
+		breaking=1; echo "schema.json has breaking changes against $(SCHEMA_BASE)"; fi; \
+	if ! diff <(jq -S .language '$(BUILD_DIR)/schema-base.json') <(jq -S .language schema.json); then \
+		breaking=1; echo "SDK package settings changed against $(SCHEMA_BASE), which renames packages"; fi; \
+	if [ -n "$$breaking" ]; then \
+		if [ '$(ALLOW_BREAKING)' = 1 ]; then echo "allowed by ALLOW_BREAKING=1"; else exit 1; fi; \
 	fi
 
 # Regenerate with the pinned tools and fail if anything committed changed.
@@ -93,6 +97,8 @@ BUILD_DIR      := $(CURDIR)/build
 PACKAGES_DIR   := $(BUILD_DIR)/packages
 MAVEN_REPO     := $(BUILD_DIR)/maven
 PY_BUILD_PIN   := build==1.3.0
+# Pins the isolated build backend that python -m build installs.
+PY_CONSTRAINTS := $(CURDIR)/scripts/python-build-constraints.txt
 
 .PHONY: build-sdks $(addprefix build-,nodejs python dotnet java)
 
@@ -117,7 +123,7 @@ build-python:
 	python3 -m venv '$(BUILD_DIR)/python-venv'
 	'$(BUILD_DIR)/python-venv/bin/pip' install --quiet '$(PY_BUILD_PIN)'
 	rm -f '$(PACKAGES_DIR)'/*.whl '$(PACKAGES_DIR)'/*.tar.gz
-	'$(BUILD_DIR)/python-venv/bin/python' -m build --outdir '$(PACKAGES_DIR)' '$(BUILD_DIR)/python'
+	PIP_CONSTRAINT='$(PY_CONSTRAINTS)' '$(BUILD_DIR)/python-venv/bin/python' -m build --outdir '$(PACKAGES_DIR)' '$(BUILD_DIR)/python'
 
 build-dotnet:
 	$(call fresh_copy,dotnet)
@@ -130,24 +136,34 @@ build-dotnet:
 build-java:
 	$(call fresh_copy,java)
 	rm -rf '$(MAVEN_REPO)'
+	@# pulumi-java leaves the POM's license, name, and developer empty for
+	@# non-Pulumi packages; Maven Central rejects that.
+	python3 scripts/java-package.py '$(BUILD_DIR)/java/build.gradle'
 	cd '$(BUILD_DIR)/java' && PACKAGE_VERSION='$(VERSION)' \
 		gradle --no-daemon --quiet -Dmaven.repo.local='$(MAVEN_REPO)' publishToMavenLocal
 
-# Licenses of the Go modules compiled into the plugin. MPL-2.0 is file-level
-# copyleft: the modules are used unmodified and their notices ship with
-# releases. Anything else needs review before it is added here.
+# Licenses of the Go modules compiled into the plugin, for every platform a
+# release builds. MPL-2.0 is file-level copyleft; those modules are used
+# unmodified. Anything else needs review before it is added here.
+# github.com/mattn/go-localereader (Windows, via bubbletea) has no LICENSE
+# file; its README states MIT.
 GO_LICENSES_VERSION := v2.0.1
-GO_LICENSES         := $(TOOLS_DIR)/bin/go-licenses
+GO_LICENSES         := $(TOOLS_DIR)/go-licenses-$(GO_LICENSES_VERSION)/go-licenses
 ALLOWED_LICENSES    := Apache-2.0,BSD-2-Clause,BSD-3-Clause,ISC,MIT,MPL-2.0,Unicode-DFS-2016
+LICENSE_IGNORES     := github.com/moutansos/pulumi-seaweedfs github.com/mattn/go-localereader
+RELEASE_PLATFORMS   := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64
 
 $(GO_LICENSES):
-	GOBIN='$(TOOLS_DIR)/bin' go install github.com/google/go-licenses/v2@$(GO_LICENSES_VERSION)
+	GOBIN='$(dir $(GO_LICENSES))' go install github.com/google/go-licenses/v2@$(GO_LICENSES_VERSION)
 
 .PHONY: licenses
 licenses: $(GO_LICENSES)
-	@cd provider && if ! out="$$('$(GO_LICENSES)' check --ignore github.com/moutansos/pulumi-seaweedfs \
-		--allowed_licenses='$(ALLOWED_LICENSES)' ./cmd/$(PROVIDER) 2>&1)"; then \
-		echo "$$out" | grep -v '^W[0-9]\|\.[sh]$$'; exit 1; fi; echo "licenses: all allowed"
+	@cd provider && for p in $(RELEASE_PLATFORMS); do \
+		if ! out="$$(GOOS=$${p%/*} GOARCH=$${p#*/} '$(GO_LICENSES)' check \
+			$(addprefix --ignore ,$(LICENSE_IGNORES)) --allowed_licenses='$(ALLOWED_LICENSES)' \
+			./cmd/$(PROVIDER) 2>&1)"; then \
+			echo "$$p:"; echo "$$out" | grep -v '^W[0-9]\|\.[sh]$$'; exit 1; fi; \
+	done; echo "licenses: all allowed on $(RELEASE_PLATFORMS)"
 
 lint:
 	@for m in $(GO_MODULES); do \
@@ -167,7 +183,7 @@ test-provider: provider tools pull
 		go test -race -count=1 -v -timeout 30m -skip TestLanguages ./provider/
 
 # The four-resource example in every language, against the SDK packages from
-# build-sdks. Needs Node.js, Python 3, the .NET SDK, JDK 11, and Gradle 8.
+# build-sdks. Needs Node.js, Python 3, the .NET 10 SDK, JDK 11, and Gradle 8.
 test-languages: provider tools pull build-sdks
 	cd tests && SEAWEEDFS_FIXTURE_REQUIRED=1 SEAWEEDFS_IMAGE='$(SEAWEEDFS_IMAGE)' \
 		PROVIDER_BIN='$(PROVIDER_BIN)' PULUMI_BIN='$(PULUMI)' \

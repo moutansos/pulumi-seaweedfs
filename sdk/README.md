@@ -11,7 +11,10 @@ This is an independent community project, not affiliated with Pulumi or SeaweedF
 | TypeScript and JavaScript | `@moutansos/pulumi-seaweedfs` on npm |
 | .NET | `Moutansos.Seaweedfs` on NuGet |
 | Go | `github.com/moutansos/pulumi-seaweedfs/sdk/go/seaweedfs` |
-| Pulumi YAML | no package; use the resource types directly |
+| Python | `pulumi-seaweedfs` on PyPI (not published yet) |
+| Java | `io.github.moutansos:seaweedfs` on Maven Central (not published yet) |
+| Pulumi YAML | no package; use the resource types such as `seaweedfs:index:Bucket` |
+| Pulumi HCL | no package; declare `source = "pulumi/moutansos/seaweedfs"` in `required_providers` |
 
 The Pulumi CLI downloads the provider plugin from the project's GitHub releases the first
 time a program uses it.

@@ -16,9 +16,8 @@ import (
 // language prepares a copy of one example to run against the SDK packages
 // built by `make build-sdks`, never against a registry.
 type language struct {
-	dir      string
-	packages bool // needs the built SDK packages
-	prepare  func(t *testing.T, s *stack, p sdkPackages)
+	dir     string
+	prepare func(t *testing.T, s *stack, p sdkPackages)
 }
 
 // sdkPackages locates the output of `make build-sdks`.
@@ -33,23 +32,31 @@ var languages = []language{
 	{dir: "go", prepare: func(t *testing.T, s *stack, _ sdkPackages) {
 		s.tool("go", "mod", "edit", "-replace=github.com/moutansos/pulumi-seaweedfs/sdk="+filepath.Join(repoRoot, "sdk"))
 	}},
-	{dir: "typescript", packages: true, prepare: func(t *testing.T, s *stack, p sdkPackages) {
+	{dir: "typescript", prepare: func(t *testing.T, s *stack, p sdkPackages) {
 		npmInstall(t, s, p)
 		// Type-check the strict project; Pulumi itself runs it with ts-node.
 		s.tool("npx", "--no-install", "tsc", "--noEmit")
 	}},
-	{dir: "javascript", packages: true, prepare: npmInstall},
-	{dir: "python", packages: true, prepare: func(t *testing.T, s *stack, p sdkPackages) {
+	{dir: "javascript", prepare: npmInstall},
+	{dir: "python", prepare: func(t *testing.T, s *stack, p sdkPackages) {
+		// The wheel by path, so pip never looks for the SDK on PyPI.
 		s.tool("python3", "-m", "venv", "venv")
-		s.tool(filepath.Join("venv", "bin", "pip"), "install", "--quiet", "--find-links", p.dir, "-r", "requirements.txt")
+		s.tool(filepath.Join("venv", "bin", "pip"), "install", "--quiet", onePackage(t, p.dir, "pulumi_seaweedfs-*.whl"),
+			"-r", "requirements.txt")
 	}},
-	{dir: "csharp", packages: true, prepare: dotnetBuild},
+	{dir: "csharp", prepare: dotnetBuild},
 	// F# checks that the shared assembly works from a second .NET language.
-	{dir: "fsharp", packages: true, prepare: dotnetBuild},
-	{dir: "java", packages: true, prepare: func(t *testing.T, s *stack, p sdkPackages) {
+	{dir: "fsharp", prepare: dotnetBuild},
+	{dir: "java", prepare: func(t *testing.T, s *stack, p sdkPackages) {
+		// The SDK's group resolves only from the local build, never Maven Central.
 		gradle := readFile(t, filepath.Join(s.dir, "build.gradle"))
-		s.writeFile("build.gradle", strings.Replace(gradle, "mavenCentral()",
-			"maven { url = uri(\""+filepath.ToSlash(p.maven)+"\") }\n    mavenCentral()", 1))
+		s.writeFile("build.gradle", strings.Replace(gradle, "mavenCentral()", `exclusiveContent {
+        forRepository { maven { url = uri("`+filepath.ToSlash(p.maven)+`") } }
+        filter { includeGroup("io.github.moutansos") }
+    }
+    mavenCentral()`, 1))
+		// A daemon would outlive the test with the stack's secrets in its environment.
+		s.setEnv("GRADLE_OPTS=-Dorg.gradle.daemon=false")
 	}},
 	{dir: "hcl"},
 }
@@ -154,12 +161,18 @@ func exampleFiles(t *testing.T, dir string) map[string]string {
 
 func npmInstall(t *testing.T, s *stack, p sdkPackages) {
 	t.Helper()
-	tarballs, _ := filepath.Glob(filepath.Join(p.dir, "moutansos-pulumi-seaweedfs-*.tgz"))
-	if len(tarballs) != 1 {
-		t.Fatalf("want one npm package in %s, found %v", p.dir, tarballs)
-	}
-	s.tool("npm", "pkg", "set", "dependencies.@moutansos/pulumi-seaweedfs=file:"+tarballs[0])
+	s.tool("npm", "pkg", "set", "dependencies.@moutansos/pulumi-seaweedfs=file:"+onePackage(t, p.dir, "moutansos-pulumi-seaweedfs-*.tgz"))
 	s.tool("npm", "install", "--no-audit", "--no-fund", "--no-package-lock")
+}
+
+// onePackage returns the single file in dir matching pattern.
+func onePackage(t *testing.T, dir, pattern string) string {
+	t.Helper()
+	matches, _ := filepath.Glob(filepath.Join(dir, pattern))
+	if len(matches) != 1 {
+		t.Fatalf("want one %s in %s, found %v", pattern, dir, matches)
+	}
+	return matches[0]
 }
 
 func dotnetBuild(t *testing.T, s *stack, p sdkPackages) {
@@ -185,7 +198,8 @@ func dotnetBuild(t *testing.T, s *stack, p sdkPackages) {
 }
 
 // tool runs a language toolchain command in the project with the stack's
-// environment and fails the test on error.
+// environment and fails the test on error. Its output is scanned for secrets
+// like the Pulumi CLI's.
 func (s *stack) tool(name string, args ...string) {
 	s.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), commandTimeout)
@@ -194,7 +208,17 @@ func (s *stack) tool(name string, args ...string) {
 	cmd.Dir = s.dir
 	cmd.Env = append(append([]string{}, s.env...), s.extra...)
 	cmd.WaitDelay = 10 * time.Second
-	if out, err := cmd.CombinedOutput(); err != nil {
-		s.t.Fatalf("%s %s: %v\n%s", name, strings.Join(args, " "), err, s.gw.Redact(string(out)))
+	out, err := cmd.CombinedOutput()
+	text := string(out)
+	s.mu.Lock()
+	s.outputs = append(s.outputs, text)
+	s.mu.Unlock()
+	for _, secret := range s.gw.Secrets() {
+		if secret != "" && strings.Contains(text, secret) {
+			s.t.Errorf("%s printed a secret", name)
+		}
+	}
+	if err != nil {
+		s.t.Fatalf("%s %s: %v\n%s", name, strings.Join(args, " "), err, s.gw.Redact(text))
 	}
 }

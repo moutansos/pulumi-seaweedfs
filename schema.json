@@ -35,8 +35,12 @@
       }
     },
     "nodejs": {
+      "devDependencies": {
+        "@types/node": "22.20.8"
+      },
       "packageName": "@moutansos/pulumi-seaweedfs",
-      "respectSchemaVersion": true
+      "respectSchemaVersion": true,
+      "typescriptVersion": "5.9.3"
     },
     "python": {
       "packageName": "pulumi_seaweedfs",

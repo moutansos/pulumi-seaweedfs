@@ -1,7 +1,7 @@
 terraform {
   required_providers {
     seaweedfs = {
-      source  = "pulumi/seaweedfs"
+      source  = "pulumi/moutansos/seaweedfs"
       version = "0.0.1-alpha.0"
     }
   }

@@ -2,3 +2,9 @@
 .tools/
 bin/
 build/
+# Left behind by running an example locally.
+examples/**/node_modules/
+examples/**/venv/
+examples/**/obj/
+examples/**/.gradle/
+examples/**/Pulumi.*.yaml

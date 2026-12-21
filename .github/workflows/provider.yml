@@ -2,6 +2,8 @@ name: Provider
 
 on:
   pull_request:
+    # labeled and unlabeled rerun the schema check when "breaking-change" changes.
+    types: [opened, synchronize, reopened, labeled, unlabeled]
   push:
     branches: [main]
   workflow_dispatch:
@@ -48,6 +50,8 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           BASE_REF: ${{ github.base_ref }}
+          # Label a pull request "breaking-change" to accept an intended break.
+          ALLOW_BREAKING: ${{ contains(github.event.pull_request.labels.*.name, 'breaking-change') && '1' || '' }}
         run: |
           git fetch --no-tags --depth=1 origin "$BASE_REF"
           make schema-compat SCHEMA_BASE=FETCH_HEAD
@@ -89,7 +93,7 @@ jobs:
           python-version: '3.12'
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '10.0.x'
       # The generated Java SDK build requests a Java 11 toolchain.
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
