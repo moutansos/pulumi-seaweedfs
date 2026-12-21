@@ -22,7 +22,7 @@ import (
 var (
 	userNamePattern   = regexp.MustCompile(`^[A-Za-z0-9_+=,.@-]{1,64}$`)
 	policyNamePattern = regexp.MustCompile(`^[A-Za-z0-9_+=,.@-]{1,128}$`)
-	accessKeyPattern  = regexp.MustCompile(`^[A-Za-z0-9]{16,128}$`)
+	accessKeyPattern  = regexp.MustCompile(`^[A-Za-z0-9]{4,128}$`)
 )
 
 // ValidateUserName applies the AWS user-name rules. The gateway validates
@@ -45,7 +45,7 @@ func ValidatePolicyName(name string) error {
 // ValidateAccessKeyID checks the shape of an access key ID.
 func ValidateAccessKeyID(id string) error {
 	if !accessKeyPattern.MatchString(id) {
-		return fmt.Errorf("access key ID %q must be 16 to 128 letters and digits", id)
+		return fmt.Errorf("access key ID %q must be 4 to 128 letters and digits", id)
 	}
 	return nil
 }
@@ -277,17 +277,28 @@ func (c *Client) CreateAccessKey(ctx context.Context, user string) (AccessKey, e
 		return AccessKey{}, err
 	}
 
+	// settle looks for the key, even after the caller's context has ended,
+	// because an earlier attempt may have created it.
+	settle := func(cause error) (AccessKey, error) {
+		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+		defer cancel()
+		if _, found, err := c.GetAccessKey(sctx, user, key.ID); err == nil && found {
+			return key, nil
+		}
+		return AccessKey{}, &AmbiguousKeyError{User: user, ID: key.ID, Err: cause}
+	}
+
 	var lastErr error
 	for attempt := 0; attempt < c.settings.MaxAttempts; attempt++ {
 		if attempt > 0 {
 			if err := sleep(ctx, time.Duration(attempt)*time.Second); err != nil {
-				return AccessKey{}, &AmbiguousKeyError{User: user, ID: key.ID, Err: lastErr}
+				return settle(lastErr)
 			}
 			// Settle the previous attempt before trying again.
 			if _, found, err := c.GetAccessKey(ctx, user, key.ID); err == nil && found {
 				return key, nil
 			} else if err != nil && !retryable(err) {
-				return AccessKey{}, &AmbiguousKeyError{User: user, ID: key.ID, Err: err}
+				return settle(err)
 			}
 		}
 		_, err := c.iam.CreateAccessKey(ctx, &iam.CreateAccessKeyInput{UserName: aws.String(user)},
@@ -296,25 +307,21 @@ func (c *Client) CreateAccessKey(ctx context.Context, user string) (AccessKey, e
 		switch {
 		case err == nil:
 			return key, nil
-		case ClassOf(err) == ClassCanceled:
-			// The request may have reached the gateway.
-			return AccessKey{}, &AmbiguousKeyError{User: user, ID: key.ID, Err: err}
-		case ClassOf(err) == ClassConflict && attempt > 0:
-			// The ID is taken. It is ours only if the user lists it.
-			_, found, gerr := c.GetAccessKey(ctx, user, key.ID)
-			if gerr == nil && found {
-				return key, nil
-			}
-			return AccessKey{}, &AmbiguousKeyError{User: user, ID: key.ID, Err: err}
-		case attempt == 0 && !retryable(err):
-			// The gateway answered: nothing was created.
+		case ClassOf(err) == ClassConflict, ClassOf(err) == ClassCanceled:
+			// The ID is taken, which with a fresh random ID means a replayed
+			// or earlier request created it; or the request may have reached
+			// the gateway. Either way, the key is ours only if the user lists it.
+			return settle(err)
+		case !retryable(err) && attempt == 0:
+			// The gateway answered the only request: nothing was created.
 			return AccessKey{}, err
 		case !retryable(err):
-			return AccessKey{}, &AmbiguousKeyError{User: user, ID: key.ID, Err: err}
+			return settle(err)
 		}
 		lastErr = err
 	}
-	return AccessKey{}, &AmbiguousKeyError{User: user, ID: key.ID, Err: lastErr}
+	// The last attempt's response may have been lost too.
+	return settle(lastErr)
 }
 
 // retryable reports whether err leaves an operation's outcome unknown.

@@ -96,7 +96,7 @@ track and which then block deleting the user.
 | `Bucket` | `<name>` | S3 bucket naming rules; `filemeta` is reserved |
 | `User` | `<name>` | 1 to 64 letters, digits, and `_+=,.@-` |
 | `UserPolicy` | `<userName>/<name>` | Policy name: 1 to 128 letters, digits, and `_+=,.@-` |
-| `AccessKey` | `<userName>/<accessKeyId>` | Key IDs are letters and digits |
+| `AccessKey` | `<userName>/<accessKeyId>` | Key IDs are 4 to 128 letters and digits |
 
 None of these names can contain `/`, so compound IDs split unambiguously at it. SeaweedFS
 does not validate user names itself (a `/` creates a user it can never find again), so
@@ -175,6 +175,8 @@ A user with no permissions of its own. Grant access with `UserPolicy`.
   never removes policies or keys that are not managed as resources. In one stack, Pulumi
   deletes a user's `UserPolicy` and `AccessKey` resources first, so this only stops
   deletion when something else added them. A user that is already gone counts as deleted.
+  The check and the deletion are separate calls: a policy added between them is deleted
+  with the user.
 - Do not import the gateway's bootstrap identity from its `-s3.config` file. IAM lists it,
   but it is not an ordinary user.
 
@@ -189,14 +191,19 @@ An inline policy of a user.
 | `policy` | input, required | Policy document as a JSON string. Changing it updates the policy in place. |
 
 SeaweedFS accepts only statements that **allow S3 actions on S3 resources**. Preview
-rejects `Deny`, `NotAction`, `NotResource`, `Principal`, actions not starting with `s3:`,
-and resources other than `*` and `arn:aws:s3:::...`; the gateway would reject some of these
-and silently ignore the others. A statement allowing `s3:*` on every resource (`*` or
+rejects `Deny`, `NotAction`, `NotResource`, `Principal`, actions not of the form
+`s3:<Name>` (the prefix is case-sensitive), resources other than `*` and
+`arn:aws:s3:::<bucket>...`, and fields other than `Version` and `Statement` at the top level
+and `Sid`, `Effect`, `Action`, `Resource`, and `Condition` in a statement. `Version` is
+required, and condition values must be strings or lists of strings. The gateway would reject
+some of these and silently ignore or drop the others. It rejects unknown S3 action names
+itself. A statement allowing `s3:*` on every resource (`*` or
 `arn:aws:s3:::*`) makes the user a gateway administrator, **including IAM**: it can create
 users and keys. Preview warns about it.
 
-- Documents are compared after normalizing whitespace, key order, and single values
-  versus one-element lists (`Statement`, `Action`, `NotAction`, `Resource`, `NotResource`).
+- Documents are compared after normalizing whitespace, key order, an empty `Sid`, and
+  single values versus one-element lists (`Statement`, `Action`, `Resource`, and condition
+  values).
   The gateway returns documents in its own form, so this keeps refresh from reporting
   drift that is not there. List order is significant.
 - **Refresh** records the gateway's document when it differs; the next update restores the
@@ -230,20 +237,21 @@ An access key for a user.
 ### Rotation
 
 Change `rotationId`. The new key is created before the old one is revoked; SeaweedFS
-allows more than two keys per user (the compatibility suite checks two, and saw six). If creating the new key fails, the old key stays in state
-and keeps working. For consumers that need time to switch, declare two `AccessKey`
+allows more than two keys per user (the compatibility suite checks two, and saw six). If
+creating the new key fails, the old key stays in state and keeps working. For consumers that need time to switch, declare two `AccessKey`
 resources and change one `rotationId` at a time.
 
 ### Lost responses
 
 The provider generates each key's ID and secret with a cryptographic random generator and
 sends them to the gateway (a SeaweedFS extension), so it knows the key ID before the
-request. If the response is lost (a timeout, reset connection, or `5xx`), it lists the
-user's keys: a listed key means creation succeeded. Otherwise it retries with the **same**
-ID and secret; if the gateway answers that the ID is taken, the listing then proves the key
-is the user's. It never creates a second key or revokes a key it did not create. If the
-outcome still cannot be settled, the error names the user and the key ID to check and
-delete.
+request. If the response is lost (a timeout, reset connection, `5xx`, or a canceled
+operation), it lists the user's keys: a listed key means creation succeeded. Otherwise it
+retries with the **same** ID and secret, and lists the keys once more after the last
+attempt. If the gateway answers that the ID is taken, which for a fresh random ID means an
+earlier or replayed request created it, the listing decides whether the key is the user's.
+It never creates a second key or revokes a key it did not create. If the outcome still
+cannot be settled, the error names the user and the key ID to check and delete.
 
 ### Importing keys
 

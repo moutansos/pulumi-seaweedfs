@@ -19,10 +19,14 @@ type fakeIAM struct {
 	keys      map[string]string // ID -> secret
 	listUsers int
 	creates   int
+	received  []string // every SecretAccessKey sent
 
 	// Hooks for the next CreateAccessKey calls, consumed in order:
 	// "store-drop" stores the key and drops the response, "drop" drops the
-	// request unprocessed, "500" answers ServiceFailure without storing.
+	// request unprocessed, "500" answers ServiceFailure without storing,
+	// "replay" stores the key and answers EntityAlreadyExists as if a proxy
+	// had replayed an applied request, and "409" answers EntityAlreadyExists
+	// without storing.
 	createPlan []string
 	// listFailures makes the next ListAccessKeys calls answer 500.
 	listFailures int
@@ -78,6 +82,7 @@ func (f *fakeIAM) serve(w http.ResponseWriter, r *http.Request) {
 	case "CreateAccessKey":
 		f.creates++
 		id, secret := r.Form.Get("AccessKeyId"), r.Form.Get("SecretAccessKey")
+		f.received = append(f.received, secret)
 		plan := ""
 		if len(f.createPlan) > 0 {
 			plan, f.createPlan = f.createPlan[0], f.createPlan[1:]
@@ -88,6 +93,13 @@ func (f *fakeIAM) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		case plan == "500":
 			iamError(w, 500, "ServiceFailure")
+			return
+		case plan == "409":
+			iamError(w, 409, "EntityAlreadyExists")
+			return
+		case plan == "replay":
+			f.keys[id] = secret
+			iamError(w, 409, "EntityAlreadyExists")
 			return
 		case user != f.user:
 			iamError(w, 404, "NoSuchEntity")
@@ -173,6 +185,10 @@ func TestCreateAccessKeyResolvesLostResponses(t *testing.T) {
 		// retry hits EntityAlreadyExists, and the listing then proves the
 		// key is ours.
 		"created, lost, listing failed": {plan: []string{"store-drop"}, listFailures: 3, creates: 2},
+		// The last allowed attempt creates the key and its response is lost.
+		"last attempt lost": {plan: []string{"500", "500", "store-drop"}, creates: 3},
+		// A proxy replayed the applied first request: 409, yet the key is ours.
+		"replayed first request": {plan: []string{"replay"}, creates: 1},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -214,6 +230,16 @@ func TestCreateAccessKeyReportsUnresolvedOutcome(t *testing.T) {
 	}
 }
 
+func TestCreateAccessKeyConflictForAnotherOwner(t *testing.T) {
+	f := &fakeIAM{user: "alice", createPlan: []string{"409"}}
+	c := iamClient(t, newFakeIAM(t, f))
+	_, err := c.CreateAccessKey(context.Background(), "alice")
+	var amb *AmbiguousKeyError
+	if !errors.As(err, &amb) || len(f.keys) != 0 || f.creates != 1 {
+		t.Fatalf("got %v with %d keys after %d creates; want AmbiguousKeyError and no retry", err, len(f.keys), f.creates)
+	}
+}
+
 func TestCreateAccessKeyDefinitiveFailure(t *testing.T) {
 	f := &fakeIAM{user: "alice"}
 	c := iamClient(t, newFakeIAM(t, f))
@@ -238,8 +264,11 @@ func TestCreateAccessKeyNeverLeaksTheSecret(t *testing.T) {
 	// Force failures whose messages could echo request contents.
 	f.createPlan = []string{"500", "500", "500"}
 	_, err = c.CreateAccessKey(context.Background(), "alice")
-	for secret := range f.keys {
-		if strings.Contains(err.Error(), secret) || strings.Contains(err.Error(), k.Secret) {
+	if err == nil || len(f.received) < 4 {
+		t.Fatalf("got %v after %d requests", err, len(f.received))
+	}
+	for _, secret := range append(f.received, k.Secret) {
+		if strings.Contains(err.Error(), secret) {
 			t.Fatal("error message contains a secret")
 		}
 	}
@@ -306,7 +335,7 @@ func TestNameValidation(t *testing.T) {
 	if ValidatePolicyName(strings.Repeat("p", 128)) != nil || ValidatePolicyName(strings.Repeat("p", 129)) == nil || ValidatePolicyName("a/b") == nil {
 		t.Error("policy name limits")
 	}
-	if ValidateAccessKeyID("AKIAAAAAAAAAAAAAAAAA") != nil || ValidateAccessKeyID("AKIA/x") == nil || ValidateAccessKeyID("short") == nil {
+	if ValidateAccessKeyID("AKIAAAAAAAAAAAAAAAAA") != nil || ValidateAccessKeyID("AKIA/x") == nil || ValidateAccessKeyID("abc") == nil {
 		t.Error("access key ID shape")
 	}
 }

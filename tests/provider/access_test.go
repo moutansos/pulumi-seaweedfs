@@ -59,6 +59,13 @@ resources:
             - Effect: Allow
               Action: [s3:GetObject, s3:PutObject, s3:DeleteObject, s3:AbortMultipartUpload, s3:ListMultipartUploadParts]
               Resource: ${bucket.arn}/*
+            # The gateway returns one-element condition lists as strings.
+            - Effect: Allow
+              Action: [s3:GetObjectTagging]
+              Resource: ${bucket.arn}/*
+              Condition:
+                StringLike:
+                  s3:prefix: [home/]
   key:
     type: seaweedfs:index:AccessKey
     properties:
@@ -115,6 +122,9 @@ func TestAccess(t *testing.T) {
 		// An unchanged update and a refresh keep the key and its secret.
 		s.must("up", "--yes", "--expect-no-changes")
 		s.must("refresh", "--yes", "--expect-no-changes")
+		if strings.Contains(s.stateFiles(), key.SecretAccessKey) {
+			t.Error("refresh stored the secret in plaintext")
+		}
 		if s.output("accessKeyId") != key.AccessKeyID || s.secretOutput("secretAccessKey") != key.SecretAccessKey {
 			t.Fatal("an unchanged update or refresh changed the key")
 		}
@@ -136,7 +146,8 @@ func TestAccess(t *testing.T) {
 
 		// The same document in another form is not drift.
 		reformatted := `{"Statement":[{"Resource":"arn:aws:s3:::` + bucket + `","Action":["s3:ListBucket","s3:ListBucketMultipartUploads"],"Effect":"Allow"},` +
-			`{"Resource":["arn:aws:s3:::` + bucket + `/*"],"Effect":"Allow","Action":["s3:GetObject","s3:PutObject","s3:DeleteObject","s3:AbortMultipartUpload","s3:ListMultipartUploadParts"]}],"Version":"2012-10-17"}`
+			`{"Resource":["arn:aws:s3:::` + bucket + `/*"],"Effect":"Allow","Action":["s3:GetObject","s3:PutObject","s3:DeleteObject","s3:AbortMultipartUpload","s3:ListMultipartUploadParts"]},` +
+			`{"Condition":{"StringLike":{"s3:prefix":"home/"}},"Resource":"arn:aws:s3:::` + bucket + `/*","Effect":"Allow","Action":"s3:GetObjectTagging"}],"Version":"2012-10-17"}`
 		putPolicy(t, admin, user, reformatted)
 		s.must("refresh", "--yes", "--expect-no-changes")
 
@@ -189,7 +200,9 @@ func TestAccess(t *testing.T) {
 			t.Fatalf("retried rotation: state %s, gateway %v", final, keyIDs(t, admin, user))
 		}
 
-		// Diagnostics at the highest verbosity contain no secrets either.
+		// Diagnostics at the highest verbosity contain no secrets either,
+		// including the current key's, registered here.
+		s.secretOutput("secretAccessKey")
 		s.must("preview", "--expect-no-changes", "--debug", "--logtostderr", "--logflow", "-v=9")
 
 		s.must("destroy", "--yes", "--skip-preview")

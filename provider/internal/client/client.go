@@ -35,7 +35,8 @@ type gate struct {
 
 func newGate() gate { return gate{slot: make(chan struct{}, 1)} }
 
-func (g *gate) run(ctx context.Context, check func() error) error {
+// check reports whether its success may be cached.
+func (g *gate) run(ctx context.Context, check func() (bool, error)) error {
 	select {
 	case g.slot <- struct{}{}:
 	case <-ctx.Done():
@@ -45,10 +46,11 @@ func (g *gate) run(ctx context.Context, check func() error) error {
 	if g.ok {
 		return nil
 	}
-	if err := check(); err != nil {
+	settled, err := check()
+	if err != nil {
 		return err
 	}
-	g.ok = true
+	g.ok = settled
 	return nil
 }
 
@@ -134,11 +136,11 @@ const probeSecret = "pulumi-seaweedfs-preflight-invalid-secret"
 // managing credentials through it would be meaningless. See the separate IAM
 // listener in docs/compatibility.md.
 func (c *Client) Preflight(ctx context.Context) error {
-	return c.s3Gate.run(ctx, func() error {
+	return c.s3Gate.run(ctx, func() (bool, error) {
 		probe := newS3(awsConfig(c.settings, c.settings.AccessKeyID, probeSecret), c.settings.Endpoint)
 		_, err := probe.ListBuckets(ctx, &s3.ListBucketsInput{}, noRetry)
 		if err := c.probeRejected(ctx, c.settings.Endpoint, "ListBuckets", err); err != nil {
-			return err
+			return false, err
 		}
 		// Check the configured credentials too. HEAD responses carry no error
 		// code, so a bad signature there would look like missing permission.
@@ -146,30 +148,33 @@ func (c *Client) Preflight(ctx context.Context) error {
 		if _, err := c.s3.ListBuckets(ctx, &s3.ListBucketsInput{MaxBuckets: aws.Int32(1)}); err != nil {
 			err = classify(ctx, "ListBuckets", err)
 			if cl := ClassOf(err); cl == ClassCredentials || cl == ClassCanceled {
-				return err
+				return false, err
 			}
-			// Other failures surface from the operation itself.
+			// Other failures surface from the operation itself; check the
+			// credentials again before the next one.
+			return false, nil
 		}
-		return nil
+		return true, nil
 	})
 }
 
 // PreflightIAM applies the same signature check to the IAM endpoint, which
 // may be a separate listener.
 func (c *Client) PreflightIAM(ctx context.Context) error {
-	return c.iamGate.run(ctx, func() error {
+	return c.iamGate.run(ctx, func() (bool, error) {
 		probe := newIAM(awsConfig(c.settings, c.settings.AccessKeyID, probeSecret), c.settings.IAMEndpoint)
 		_, err := probe.ListUsers(ctx, &iam.ListUsersInput{MaxItems: aws.Int32(1)}, noIAMRetry)
 		if err := c.probeRejected(ctx, c.settings.IAMEndpoint, "ListUsers", err); err != nil {
-			return err
+			return false, err
 		}
 		if _, err := c.iam.ListUsers(ctx, &iam.ListUsersInput{MaxItems: aws.Int32(1)}); err != nil {
 			err = classify(ctx, "ListUsers", err)
 			if cl := ClassOf(err); cl == ClassCredentials || cl == ClassCanceled {
-				return err
+				return false, err
 			}
+			return false, nil
 		}
-		return nil
+		return true, nil
 	})
 }
 

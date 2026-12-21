@@ -14,22 +14,42 @@ import (
 var listKeys = []string{"Action", "NotAction", "Resource", "NotResource"}
 
 // NormalizePolicy returns a canonical form of a policy document: compact,
-// with object keys sorted, a single statement as an array, and the list
-// fields of each statement as arrays. Array order is significant and kept.
-// URL-encoded documents, as AWS returns them, are decoded first.
+// with object keys sorted, a single statement as an array, and every value
+// that may be a string or a list (statement list fields and condition values)
+// as a list. A missing Version and an empty Sid are dropped the way the
+// gateway drops them. Array order is significant and kept. URL-encoded
+// documents, as AWS returns them, are decoded first.
 func NormalizePolicy(doc string) (string, error) {
 	v, err := parsePolicy(doc)
 	if err != nil {
 		return "", err
 	}
 	if m, ok := v.(map[string]any); ok {
+		// The gateway always returns Version, empty when it was missing.
+		if ver, ok := m["Version"]; !ok || ver == "" {
+			m["Version"] = ""
+		}
 		if st, ok := m["Statement"]; ok {
 			stmts := asList(st)
 			for _, s := range stmts {
-				if sm, ok := s.(map[string]any); ok {
-					for _, k := range listKeys {
-						if x, ok := sm[k]; ok {
-							sm[k] = asList(x)
+				sm, ok := s.(map[string]any)
+				if !ok {
+					continue
+				}
+				for _, k := range listKeys {
+					if x, ok := sm[k]; ok {
+						sm[k] = asList(x)
+					}
+				}
+				if sid, ok := sm["Sid"]; ok && sid == "" {
+					delete(sm, "Sid")
+				}
+				if cond, ok := sm["Condition"].(map[string]any); ok {
+					for _, op := range cond {
+						if keys, ok := op.(map[string]any); ok {
+							for k, x := range keys {
+								keys[k] = asList(x)
+							}
 						}
 					}
 				}
@@ -94,8 +114,10 @@ type PolicyIssues struct {
 
 // ValidatePolicy checks a document against what the gateway accepts:
 // statements that allow S3 actions on S3 resources. The gateway rejects Deny
-// and NotAction, and silently skips non-S3 actions and resources, so those are
-// reported as errors rather than left to do nothing.
+// and NotAction, and silently skips non-S3 actions and resources and drops
+// fields it does not model, so those are reported as errors rather than left
+// to do nothing or to show up as drift. Unknown S3 action names are left to
+// the gateway, which rejects them.
 func ValidatePolicy(doc string) PolicyIssues {
 	var r PolicyIssues
 	v, err := parsePolicy(doc)
@@ -108,8 +130,16 @@ func ValidatePolicy(doc string) PolicyIssues {
 		r.Errors = append(r.Errors, "policy must be a JSON object")
 		return r
 	}
-	if ver, ok := m["Version"]; ok && ver != "2012-10-17" {
+	switch ver, ok := m["Version"]; {
+	case !ok:
+		r.Errors = append(r.Errors, `policy needs "Version": "2012-10-17"`)
+	case ver != "2012-10-17":
 		r.Warnings = append(r.Warnings, fmt.Sprintf("policy Version %v is unusual; use \"2012-10-17\"", ver))
+	}
+	for k := range m {
+		if k != "Version" && k != "Statement" {
+			r.Errors = append(r.Errors, fmt.Sprintf("top-level field %q is not supported; SeaweedFS drops it", k))
+		}
 	}
 	st, ok := m["Statement"]
 	if !ok {
@@ -133,9 +163,18 @@ func ValidatePolicy(doc string) PolicyIssues {
 		if eff := sm["Effect"]; eff != "Allow" {
 			r.Errors = append(r.Errors, fmt.Sprintf("%s: Effect must be \"Allow\"; SeaweedFS does not support %v", where, eff))
 		}
-		for _, k := range []string{"NotAction", "NotResource", "Principal", "NotPrincipal"} {
-			if _, ok := sm[k]; ok {
+		for k := range sm {
+			switch k {
+			case "Sid", "Effect", "Action", "Resource", "Condition":
+			case "NotAction", "NotResource", "Principal", "NotPrincipal":
 				r.Errors = append(r.Errors, fmt.Sprintf("%s: %s is not supported in SeaweedFS user policies", where, k))
+			default:
+				r.Errors = append(r.Errors, fmt.Sprintf("%s: field %q is not supported; SeaweedFS drops it", where, k))
+			}
+		}
+		if cond, ok := sm["Condition"]; ok {
+			if msg := conditionProblem(cond); msg != "" {
+				r.Errors = append(r.Errors, fmt.Sprintf("%s: %s", where, msg))
 			}
 		}
 		actions, aerr := stringList(sm["Action"])
@@ -148,10 +187,11 @@ func ValidatePolicy(doc string) PolicyIssues {
 		}
 		allActions := false
 		for _, a := range actions {
-			if !strings.HasPrefix(strings.ToLower(a), "s3:") {
-				r.Errors = append(r.Errors, fmt.Sprintf("%s: action %q is not an S3 action; SeaweedFS ignores it", where, a))
+			// The gateway matches the prefix exactly: "S3:GetObject" is ignored.
+			if parts := strings.Split(a, ":"); len(parts) != 2 || parts[0] != "s3" || parts[1] == "" {
+				r.Errors = append(r.Errors, fmt.Sprintf("%s: action %q is not an S3 action like s3:GetObject; SeaweedFS ignores it", where, a))
 			}
-			if strings.EqualFold(a, "s3:*") {
+			if a == "s3:*" {
 				allActions = true
 			}
 		}
@@ -161,7 +201,8 @@ func ValidatePolicy(doc string) PolicyIssues {
 				allResources = true
 				continue
 			}
-			if !strings.HasPrefix(res, "arn:aws:s3:::") || len(strings.Split(res, ":")) != 6 {
+			path, isARN := strings.CutPrefix(res, "arn:aws:s3:::")
+			if !isARN || strings.Contains(path, ":") || path == "" || strings.HasPrefix(path, "/") {
 				r.Errors = append(r.Errors, fmt.Sprintf("%s: resource %q is not an S3 ARN like arn:aws:s3:::bucket/*; SeaweedFS ignores it", where, res))
 			}
 		}
@@ -170,6 +211,27 @@ func ValidatePolicy(doc string) PolicyIssues {
 		}
 	}
 	return r
+}
+
+// conditionProblem checks the shape the gateway accepts: operators mapping
+// condition keys to a string or a list of strings.
+func conditionProblem(v any) string {
+	ops, ok := v.(map[string]any)
+	if !ok {
+		return "Condition must be an object of operators"
+	}
+	for op, keys := range ops {
+		km, ok := keys.(map[string]any)
+		if !ok {
+			return fmt.Sprintf("Condition operator %q must map condition keys to values", op)
+		}
+		for k, x := range km {
+			if _, err := stringList(x); err != nil || x == nil {
+				return fmt.Sprintf("Condition %s %q must be a string or a list of strings; write true as \"true\"", op, k)
+			}
+		}
+	}
+	return ""
 }
 
 func stringList(v any) ([]string, error) {

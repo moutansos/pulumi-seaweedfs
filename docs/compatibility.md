@@ -101,7 +101,7 @@ See [deviations from AWS](#deviations-from-aws-and-required-provider-handling).
 | `DeleteUserPolicy`, missing user | 404 `NoSuchEntity` | yes |
 | `DeleteUserPolicy`, **missing policy** | **Success** (AWS: `NoSuchEntity`) | no |
 | `GetUserPolicy` document encoding | Plain JSON, **not URL-encoded** (AWS URL-encodes it) | no |
-| `GetUserPolicy` document form | Re-serialized: key order `Version`, `Statement`, `Sid`, `Effect`, `Action`, `Resource`; whitespace removed; **one-element arrays become strings**. Array order and `Condition` blocks are preserved. | Equivalent after normalization: yes |
+| `GetUserPolicy` document form | Re-serialized: key order `Version`, `Statement`, `Sid`, `Effect`, `Action`, `Resource`; whitespace removed; **one-element arrays become strings**, including condition values. A missing `Version` comes back as `""`; an empty `Sid`, a top-level `Id`, and other fields the gateway does not model are dropped. Array order and condition operators and keys are preserved. | Equivalent after normalization: yes |
 
 ### Access keys
 
