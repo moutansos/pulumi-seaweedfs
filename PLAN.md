@@ -119,13 +119,13 @@ secret handling, and cleanup in the documentation for every language.
 
 ### 1. Verify the API before designing around it
 
-- [ ] Start a pinned public SeaweedFS container with temporary storage, random local
+- [x] Start a pinned public SeaweedFS container with temporary storage, random local
   ports, and randomly generated credentials. Block access to external services from
   the test clients. Tear down the fixture on failure as well as success.
-- [ ] Exercise each required S3 and IAM operation directly. Verify that a new key can
+- [x] Exercise each required S3 and IAM operation directly. Verify that a new key can
   write, read, list, perform multipart uploads, and delete objects in the intended
   bucket, while access to a second private bucket and IAM administration is denied.
-- [ ] Check IAM write configuration and `CreateAccessKey` explicitly. Record the exact
+- [x] Check IAM write configuration and `CreateAccessKey` explicitly. Record the exact
   server version, required flags, error codes, and known limitations in the compatibility
   matrix. If a capability fails, reproduce it against a second pinned release and
   resolve or document the blocker before expanding the provider.

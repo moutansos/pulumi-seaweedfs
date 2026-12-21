@@ -1,0 +1,80 @@
+{
+  "suite": "iam-readonly-default",
+  "image": "chrislusf/seaweedfs:4.57@sha256:ac75168c58bd25cb9a01ae7e41647373c53a20894ed5696f3aa2d17f12a29e6f",
+  "imageId": "sha256:b972322f37c67f1b3824d17a9e06057dbf14e047d39f6b2e90b495857b2dd3b4",
+  "version": "version 30GB 4.57 7ccf7eddd linux amd64 go: go1.27.4",
+  "gatewayArgs": [
+    "server",
+    "-dir=/data",
+    "-ip.bind=0.0.0.0",
+    "-master.volumeSizeLimitMB=64",
+    "-volume.max=16",
+    "-filer",
+    "-s3",
+    "-s3.config=/etc/seaweedfs/s3.json",
+    "-s3.port.iceberg=0",
+    "-s3.port.lance=0",
+    "-webdav=false"
+  ],
+  "startedAt": "2026-12-21T00:04:11Z",
+  "observations": [
+    {
+      "check": "server.version",
+      "required": false,
+      "outcome": "noted",
+      "detail": "version 30GB 4.57 7ccf7eddd linux amd64 go: go1.27.4",
+      "pass": true
+    },
+    {
+      "check": "iam.ListUsers.readOnly",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateUser.readOnly",
+      "required": true,
+      "expected": "HTTP 403 error AccessDenied",
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "IAM write operations are disabled on this server",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateAccessKey.readOnly",
+      "required": true,
+      "expected": "HTTP 403 error AccessDenied",
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "IAM write operations are disabled on this server",
+      "pass": true
+    },
+    {
+      "check": "iam.PutUserPolicy.readOnly",
+      "required": true,
+      "expected": "HTTP 403 error AccessDenied",
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "IAM write operations are disabled on this server",
+      "pass": true
+    },
+    {
+      "check": "s3.CreateBucket.readOnlyIAM",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "s3.DeleteBucket.readOnlyIAM",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    }
+  ]
+}

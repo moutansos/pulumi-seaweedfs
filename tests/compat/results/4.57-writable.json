@@ -1,0 +1,2657 @@
+{
+  "suite": "writable",
+  "image": "chrislusf/seaweedfs:4.57@sha256:ac75168c58bd25cb9a01ae7e41647373c53a20894ed5696f3aa2d17f12a29e6f",
+  "imageId": "sha256:b972322f37c67f1b3824d17a9e06057dbf14e047d39f6b2e90b495857b2dd3b4",
+  "version": "version 30GB 4.57 7ccf7eddd linux amd64 go: go1.27.4",
+  "gatewayArgs": [
+    "server",
+    "-dir=/data",
+    "-ip.bind=0.0.0.0",
+    "-master.volumeSizeLimitMB=64",
+    "-volume.max=16",
+    "-filer",
+    "-s3",
+    "-s3.config=/etc/seaweedfs/s3.json",
+    "-s3.port.iceberg=0",
+    "-s3.port.lance=0",
+    "-webdav=false",
+    "-s3.iam.readOnly=false"
+  ],
+  "startedAt": "2026-12-21T00:04:11Z",
+  "observations": [
+    {
+      "check": "server.version",
+      "required": false,
+      "outcome": "noted",
+      "detail": "version 30GB 4.57 7ccf7eddd linux amd64 go: go1.27.4",
+      "pass": true
+    },
+    {
+      "check": "s3.ListBuckets.admin",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.ListUsers.admin",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "s3.wrongSecret",
+      "required": true,
+      "expected": "HTTP 403 error SignatureDoesNotMatch",
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "SignatureDoesNotMatch",
+      "detail": "The request signature we calculated does not match the signature you provided. Check your key and signing method.",
+      "pass": true
+    },
+    {
+      "check": "s3.unknownKey",
+      "required": true,
+      "expected": "HTTP 403 error InvalidAccessKeyId",
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "InvalidAccessKeyId",
+      "detail": "The access key ID you provided does not exist in our records.",
+      "pass": true
+    },
+    {
+      "check": "iam.wrongSecret",
+      "required": true,
+      "expected": "HTTP 403 error SignatureDoesNotMatch",
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "SignatureDoesNotMatch",
+      "detail": "The request signature we calculated does not match the signature you provided. Check your key and signing method.",
+      "pass": true
+    },
+    {
+      "check": "iam.unknownKey",
+      "required": true,
+      "expected": "HTTP 403 error InvalidClientTokenId",
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "InvalidClientTokenId",
+      "detail": "The access key ID you provided does not exist in our records.",
+      "pass": true
+    },
+    {
+      "check": "s3.signingRegion.eu-central-1",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.signingRegion.eu-central-1",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "s3.anonymous.ListBuckets",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "HTTP 403 AccessDenied: Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "fixture.egressBlocked",
+      "required": true,
+      "expected": "condition holds",
+      "outcome": "ok",
+      "detail": "test clients cannot reach the instance metadata endpoint",
+      "pass": true
+    },
+    {
+      "check": "s3.HeadBucket.missing",
+      "required": true,
+      "expected": "HTTP 404 error NotFound or NoSuchBucket",
+      "outcome": "error",
+      "httpStatus": 404,
+      "errorCode": "NotFound",
+      "detail": "Not Found",
+      "pass": true
+    },
+    {
+      "check": "s3.CreateBucket",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "s3.CreateBucket.second",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "s3.CreateBucket.existingSameOwner",
+      "required": true,
+      "expected": "HTTP 409 error BucketAlreadyOwnedByYou or BucketAlreadyExists",
+      "outcome": "error",
+      "httpStatus": 409,
+      "errorCode": "BucketAlreadyOwnedByYou",
+      "detail": "Your previous request to create the named bucket succeeded and you already own it.",
+      "pass": true
+    },
+    {
+      "check": "s3.HeadBucket",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "s3.GetBucketAcl",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "s3.GetBucketAcl.private",
+      "required": true,
+      "expected": "condition holds",
+      "outcome": "ok",
+      "detail": "id:fixture-admin=FULL_CONTROL",
+      "pass": true
+    },
+    {
+      "check": "s3.GetBucketPolicy.none",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 404,
+      "errorCode": "NoSuchBucketPolicy",
+      "detail": "The bucket policy does not exist",
+      "pass": true
+    },
+    {
+      "check": "s3.anonymous.ListObjects",
+      "required": true,
+      "expected": "HTTP 403 error AccessDenied",
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "HTTP 403 AccessDenied: Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "s3.CreateBucket.name[compat.dotted.69z3x6]",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "s3.DeleteBucket.name[compat.dotted.69z3x6]",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "s3.CreateBucket.name[Upper-59m152]",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 400,
+      "errorCode": "InvalidBucketName",
+      "detail": "The specified bucket is not valid.",
+      "pass": true
+    },
+    {
+      "check": "s3.CreateBucket.name[xy]",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 400,
+      "errorCode": "InvalidBucketName",
+      "detail": "The specified bucket is not valid.",
+      "pass": true
+    },
+    {
+      "check": "s3.CreateBucket.name[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa]",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 400,
+      "errorCode": "InvalidBucketName",
+      "detail": "The specified bucket is not valid.",
+      "pass": true
+    },
+    {
+      "check": "s3.CreateBucket.name[under_5z8nsi]",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 400,
+      "errorCode": "InvalidBucketName",
+      "detail": "The specified bucket is not valid.",
+      "pass": true
+    },
+    {
+      "check": "s3.PutObject.seed",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "s3.DeleteBucket.nonEmpty",
+      "required": true,
+      "expected": "HTTP 409 error BucketNotEmpty",
+      "outcome": "error",
+      "httpStatus": 409,
+      "errorCode": "BucketNotEmpty",
+      "detail": "The bucket you tried to delete is not empty",
+      "pass": true
+    },
+    {
+      "check": "s3.DeleteBucket.nonEmpty.objectKept",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "s3.ListObjectsV2.empty",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "s3.ListMultipartUploads.empty",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "s3.ListObjectVersions",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "s3.GetBucketVersioning",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "s3.CreateBucket.pendingUpload",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "s3.CreateMultipartUpload.pendingUpload",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "s3.DeleteBucket.onlyPendingUpload",
+      "required": false,
+      "outcome": "ok",
+      "detail": "an incomplete multipart upload is the bucket's only content",
+      "pass": true
+    },
+    {
+      "check": "s3.DeleteBucket.missing",
+      "required": true,
+      "expected": "HTTP 404 error NoSuchBucket",
+      "outcome": "error",
+      "httpStatus": 404,
+      "errorCode": "NoSuchBucket",
+      "detail": "The specified bucket does not exist",
+      "pass": true
+    },
+    {
+      "check": "iam.GetUser.missing",
+      "required": true,
+      "expected": "HTTP 404 error NoSuchEntity",
+      "outcome": "error",
+      "httpStatus": 404,
+      "errorCode": "NoSuchEntity",
+      "detail": "the user with name compat-u-0lu9rhpp cannot be found.",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateUser",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateUser.name",
+      "required": true,
+      "expected": "condition holds",
+      "outcome": "ok",
+      "detail": "arn:aws:iam::000000000000:user/compat-u-0lu9rhpp",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateUser.existing",
+      "required": true,
+      "expected": "HTTP 409 error EntityAlreadyExists",
+      "outcome": "error",
+      "httpStatus": 409,
+      "errorCode": "EntityAlreadyExists",
+      "detail": "user compat-u-0lu9rhpp already exists",
+      "pass": true
+    },
+    {
+      "check": "iam.GetUser",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.ListUsers",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.ListUsers.containsCreated",
+      "required": true,
+      "expected": "condition holds",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.ListUsers.includesStaticIdentity",
+      "required": false,
+      "outcome": "noted",
+      "detail": "true",
+      "pass": true
+    },
+    {
+      "check": "iam.GetUser.staticIdentity",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.ListAccessKeys.staticIdentity",
+      "required": false,
+      "outcome": "ok",
+      "detail": "1 key(s) listed",
+      "pass": true
+    },
+    {
+      "check": "iam.ListUsers.beforeNameProbe",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateUser.name[aws+chars=,.@-_1eg0]",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.GetUser.name[aws+chars=,.@-_1eg0]",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.DeleteUser.name[aws+chars=,.@-_1eg0]",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateUser.name[nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn]",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.GetUser.name[nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn]",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.DeleteUser.name[nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn]",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateUser.name[nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn]",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.GetUser.name[nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn]",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.DeleteUser.name[nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn]",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateUser.name[slash/yjk7]",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.GetUser.name[slash/yjk7]",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 404,
+      "errorCode": "NoSuchEntity",
+      "detail": "the user with name slash/yjk7 cannot be found.",
+      "pass": true
+    },
+    {
+      "check": "iam.DeleteUser.name[slash/yjk7]",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 404,
+      "errorCode": "NoSuchEntity",
+      "detail": "the user with name slash/yjk7 cannot be found.",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateUser.name[dotdot/../5ce3]",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 500,
+      "errorCode": "ServiceFailure",
+      "detail": "Internal server error",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateUser.name[space swte]",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.GetUser.name[space swte]",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.DeleteUser.name[space swte]",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateUser.name[unicode-é-7a2p]",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.GetUser.name[unicode-é-7a2p]",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.DeleteUser.name[unicode-é-7a2p]",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.ListUsers.afterNameProbe",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateUser.name.newEntriesInListUsers",
+      "required": false,
+      "outcome": "noted",
+      "detail": "[]",
+      "pass": true
+    },
+    {
+      "check": "iam.DeleteUser.missing",
+      "required": true,
+      "expected": "HTTP 404 error NoSuchEntity",
+      "outcome": "error",
+      "httpStatus": 404,
+      "errorCode": "NoSuchEntity",
+      "detail": "the user with name compat-none-nl77fw cannot be found.",
+      "pass": true
+    },
+    {
+      "check": "iam.PutUserPolicy.missingUser",
+      "required": true,
+      "expected": "HTTP 404 error NoSuchEntity",
+      "outcome": "error",
+      "httpStatus": 404,
+      "errorCode": "NoSuchEntity",
+      "detail": "the user with name compat-none-51jn8b cannot be found",
+      "pass": true
+    },
+    {
+      "check": "iam.PutUserPolicy.invalidJSON",
+      "required": true,
+      "expected": "HTTP 400 error MalformedPolicyDocument",
+      "outcome": "error",
+      "httpStatus": 400,
+      "errorCode": "MalformedPolicyDocument",
+      "detail": "unexpected end of JSON input",
+      "pass": true
+    },
+    {
+      "check": "iam.PutUserPolicy.variant[deny]",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 400,
+      "errorCode": "MalformedPolicyDocument",
+      "detail": "not a valid effect: 'Deny'. Only 'Allow' is possible",
+      "pass": true
+    },
+    {
+      "check": "iam.PutUserPolicy.variant[emptyStmt]",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 400,
+      "errorCode": "MalformedPolicyDocument",
+      "detail": "no valid actions found in policy document",
+      "pass": true
+    },
+    {
+      "check": "iam.PutUserPolicy.variant[iamOnly]",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 400,
+      "errorCode": "MalformedPolicyDocument",
+      "detail": "no valid actions found in policy document",
+      "pass": true
+    },
+    {
+      "check": "iam.PutUserPolicy.variant[notAction]",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 400,
+      "errorCode": "MalformedPolicyDocument",
+      "detail": "no valid actions found in policy document",
+      "pass": true
+    },
+    {
+      "check": "iam.PutUserPolicy.variant[s3Wildcard]",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.DeleteUserPolicy.variant[s3Wildcard]",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.PutUserPolicy.variant[unknownAction]",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 400,
+      "errorCode": "MalformedPolicyDocument",
+      "detail": "not a valid action: 'NotARealAction'",
+      "pass": true
+    },
+    {
+      "check": "iam.PutUserPolicy",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.GetUserPolicy",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.GetUserPolicy.urlEncoded",
+      "required": false,
+      "outcome": "noted",
+      "detail": "false",
+      "pass": true
+    },
+    {
+      "check": "iam.GetUserPolicy.roundTripEqual",
+      "required": true,
+      "expected": "condition holds",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.GetUserPolicy.returned",
+      "required": false,
+      "outcome": "noted",
+      "detail": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"ListBucket\",\"Effect\":\"Allow\",\"Action\":[\"s3:ListBucket\",\"s3:ListBucketMultipartUploads\"],\"Resource\":\"arn:aws:s3:::compat-a-e0dtpi7o20\"},{\"Sid\":\"Objects\",\"Effect\":\"Allow\",\"Action\":[\"s3:GetObject\",\"s3:PutObject\",\"s3:DeleteObject\",\"s3:AbortMultipartUpload\",\"s3:ListMultipartUploadParts\"],\"Resource\":\"arn:aws:s3:::compat-a-e0dtpi7o20/*\"}]}",
+      "pass": true
+    },
+    {
+      "check": "iam.GetUserPolicy.names",
+      "required": true,
+      "expected": "condition holds",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.PutUserPolicy.overwriteSameDocument",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.PutUserPolicy.shape",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.GetUserPolicy.shape",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.GetUserPolicy.shape.returned",
+      "required": false,
+      "outcome": "noted",
+      "detail": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"s3:ListBucket\",\"Resource\":\"arn:aws:s3:::compat-a-e0dtpi7o20\"}]}",
+      "pass": true
+    },
+    {
+      "check": "iam.GetUserPolicy.shape.exactAfterKeyOrder",
+      "required": false,
+      "outcome": "noted",
+      "detail": "false sent {\"Statement\":[{\"Action\":\"s3:ListBucket\",\"Effect\":\"Allow\",\"Resource\":[\"arn:aws:s3:::compat-a-e0dtpi7o20\"]}],\"Version\":\"2012-10-17\"}, got {\"Statement\":[{\"Action\":\"s3:ListBucket\",\"Effect\":\"Allow\",\"Resource\":\"arn:aws:s3:::compat-a-e0dtpi7o20\"}],\"Version\":\"2012-10-17\"}",
+      "pass": true
+    },
+    {
+      "check": "iam.GetUserPolicy.shape.equivalentAfterNormalization",
+      "required": true,
+      "expected": "condition holds",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.PutUserPolicy.condition",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.GetUserPolicy.condition",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.GetUserPolicy.condition.preserved",
+      "required": false,
+      "outcome": "noted",
+      "detail": "true ",
+      "pass": true
+    },
+    {
+      "check": "iam.ListUserPolicies",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.ListUserPolicies.contents",
+      "required": true,
+      "expected": "condition holds",
+      "outcome": "ok",
+      "detail": "bucket-access,condition,shape",
+      "pass": true
+    },
+    {
+      "check": "iam.DeleteUserPolicy[shape]",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.DeleteUserPolicy[condition]",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.GetUserPolicy.deleted",
+      "required": true,
+      "expected": "HTTP 404 error NoSuchEntity",
+      "outcome": "error",
+      "httpStatus": 404,
+      "errorCode": "NoSuchEntity",
+      "detail": "the user policy with name shape cannot be found",
+      "pass": true
+    },
+    {
+      "check": "iam.DeleteUserPolicy.missingPolicy",
+      "required": false,
+      "outcome": "ok",
+      "detail": "AWS returns NoSuchEntity",
+      "pass": true
+    },
+    {
+      "check": "iam.DeleteUserPolicy.missingUser",
+      "required": true,
+      "expected": "HTTP 404 error NoSuchEntity",
+      "outcome": "error",
+      "httpStatus": 404,
+      "errorCode": "NoSuchEntity",
+      "detail": "the user with name compat-none-8s7yjd cannot be found.",
+      "pass": true
+    },
+    {
+      "check": "iam.ListUserPolicies.missingUser",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 404,
+      "errorCode": "NoSuchEntity",
+      "detail": "AWS returns NoSuchEntity; the user with name compat-none-qe0p96 cannot be found.",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateUser.bare",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.ListUserPolicies.bare",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.ListUserPolicies.bare.empty",
+      "required": true,
+      "expected": "condition holds",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.GetUserPolicy.bare",
+      "required": true,
+      "expected": "HTTP 404 error NoSuchEntity",
+      "outcome": "error",
+      "httpStatus": 404,
+      "errorCode": "NoSuchEntity",
+      "detail": "no actions found",
+      "pass": true
+    },
+    {
+      "check": "iam.PutUserPolicy.bare",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.DeleteUser.withInlinePolicy",
+      "required": false,
+      "outcome": "ok",
+      "detail": "AWS refuses with DeleteConflict",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateUser.recreateAfterDelete",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.ListUserPolicies.recreated",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.DeleteUser.removesInlinePolicies",
+      "required": true,
+      "expected": "condition holds",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteUser.bare",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateAccessKey.missingUser",
+      "required": true,
+      "expected": "HTTP 404 error NoSuchEntity",
+      "outcome": "error",
+      "httpStatus": 404,
+      "errorCode": "NoSuchEntity",
+      "detail": "the user with name compat-none-6817nm cannot be found.",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateAccessKey",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateAccessKey.result",
+      "required": true,
+      "expected": "condition holds",
+      "outcome": "ok",
+      "detail": "idLen=20 secretLen=40 status=Active",
+      "pass": true
+    },
+    {
+      "check": "iam.ListAccessKeys",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.ListAccessKeys.containsKey",
+      "required": true,
+      "expected": "condition holds",
+      "outcome": "ok",
+      "detail": "1 key(s)",
+      "pass": true
+    },
+    {
+      "check": "iam.ListAccessKeys.raw",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.ListAccessKeys.raw.noSecret",
+      "required": true,
+      "expected": "condition holds",
+      "outcome": "ok",
+      "detail": "raw response body checked for the secret and a SecretAccessKey element",
+      "pass": true
+    },
+    {
+      "check": "iam.ListAccessKeys.missingUser",
+      "required": false,
+      "outcome": "ok",
+      "detail": "AWS returns NoSuchEntity; got 0 key(s)",
+      "pass": true
+    },
+    {
+      "check": "s3.newKeyAuthenticates",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "s3.newKeyAuthenticates.latency",
+      "required": false,
+      "outcome": "noted",
+      "detail": "0s",
+      "pass": true
+    },
+    {
+      "check": "iam.DeleteUser.withAccessKey",
+      "required": true,
+      "expected": "HTTP 409 error DeleteConflict",
+      "outcome": "error",
+      "httpStatus": 409,
+      "errorCode": "DeleteConflict",
+      "detail": "cannot delete user compat-u-0lu9rhpp: user has 1 access key(s). Delete access keys first",
+      "pass": true
+    },
+    {
+      "check": "user.s3.PutObject.granted",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "user.s3.GetObject.granted",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "user.s3.GetObject.granted.content",
+      "required": true,
+      "expected": "condition holds",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "user.s3.HeadObject.granted",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "user.s3.ListObjectsV2.granted",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "user.s3.ListObjectsV2.granted.contents",
+      "required": true,
+      "expected": "condition holds",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "user.s3.CreateMultipartUpload.granted",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "user.s3.UploadPart.1",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "user.s3.UploadPart.2",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "user.s3.ListParts",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "user.s3.ListMultipartUploads",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "user.s3.ListMultipartUploads.contents",
+      "required": true,
+      "expected": "condition holds",
+      "outcome": "ok",
+      "detail": "1 upload(s)",
+      "pass": true
+    },
+    {
+      "check": "user.s3.CompleteMultipartUpload",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "user.s3.HeadObject.multipart",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "user.s3.HeadObject.multipart.size",
+      "required": true,
+      "expected": "condition holds",
+      "outcome": "ok",
+      "detail": "got 5242884 want 5242884",
+      "pass": true
+    },
+    {
+      "check": "user.s3.CreateMultipartUpload.toAbort",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "user.s3.AbortMultipartUpload",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "user.s3.CopyObject.withinGranted",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "user.s3.CopyObject.fromOther",
+      "required": true,
+      "expected": "HTTP 403 error AccessDenied",
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "user.s3.DeleteBucket.granted",
+      "required": true,
+      "expected": "HTTP 403 error AccessDenied",
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "user.s3.PutBucketPolicy.granted",
+      "required": true,
+      "expected": "HTTP 403 error AccessDenied",
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "user.s3.PutBucketAcl.granted",
+      "required": true,
+      "expected": "HTTP 403 error AccessDenied",
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "user.s3.ListObjectsV2.other",
+      "required": true,
+      "expected": "HTTP 403 error AccessDenied",
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "user.s3.GetObject.other",
+      "required": true,
+      "expected": "HTTP 403 error AccessDenied",
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "user.s3.HeadObject.other",
+      "required": true,
+      "expected": "HTTP 403 error Forbidden or AccessDenied",
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "Forbidden",
+      "detail": "Forbidden",
+      "pass": true
+    },
+    {
+      "check": "user.s3.PutObject.other",
+      "required": true,
+      "expected": "HTTP 403 error AccessDenied",
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "user.s3.CreateMultipartUpload.other",
+      "required": true,
+      "expected": "HTTP 403 error AccessDenied",
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "user.s3.DeleteObject.other",
+      "required": true,
+      "expected": "HTTP 403 error AccessDenied",
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "user.s3.DeleteObjects.other.perKeyDenied",
+      "required": true,
+      "expected": "condition holds",
+      "outcome": "ok",
+      "detail": "HTTP 200 with per-key errors: AccessDenied",
+      "pass": true
+    },
+    {
+      "check": "user.s3.other.seedObjectIntact",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "user.s3.DeleteBucket.other",
+      "required": true,
+      "expected": "HTTP 403 error AccessDenied",
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "user.s3.CreateBucket",
+      "required": true,
+      "expected": "HTTP 403 error AccessDenied",
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "user.s3.ListBuckets",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "user.s3.ListBuckets.onlyGranted",
+      "required": true,
+      "expected": "condition holds",
+      "outcome": "ok",
+      "detail": "granted visible=true, other visible=false, 1 total",
+      "pass": true
+    },
+    {
+      "check": "user.iam.CreateUser",
+      "required": true,
+      "expected": "HTTP 403 error AccessDenied",
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "user.iam.ListUsers",
+      "required": true,
+      "expected": "HTTP 403 error AccessDenied",
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "user.iam.GetUser.other",
+      "required": true,
+      "expected": "HTTP 403 error AccessDenied",
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "user.iam.PutUserPolicy.self",
+      "required": true,
+      "expected": "HTTP 403 error AccessDenied",
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "user.iam.DeleteUserPolicy.self",
+      "required": true,
+      "expected": "HTTP 403 error AccessDenied",
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "user.iam.DeleteUser.self",
+      "required": true,
+      "expected": "HTTP 403 error AccessDenied",
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "user.iam.CreateAccessKey.other",
+      "required": true,
+      "expected": "HTTP 403 error AccessDenied",
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "user.iam.DeleteAccessKey.other",
+      "required": true,
+      "expected": "HTTP 403 error AccessDenied",
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "user.iam.ListAccessKeys.other",
+      "required": true,
+      "expected": "HTTP 403 error AccessDenied",
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "user.iam.ListAccessKeys.self",
+      "required": false,
+      "outcome": "ok",
+      "detail": "default: -s3.iam.selfServiceRequiresGrant=false",
+      "pass": true
+    },
+    {
+      "check": "user.iam.CreateAccessKey.self",
+      "required": false,
+      "outcome": "ok",
+      "detail": "default: -s3.iam.selfServiceRequiresGrant=false",
+      "pass": true
+    },
+    {
+      "check": "iam.DeleteAccessKey.selfMinted",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteObject[dir/hello.txt]",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteObject[multipart.bin]",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteObject[copy.txt]",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "user.s3.PutObject.batch",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "user.s3.DeleteObjects.granted",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "user.s3.DeleteObjects.granted.noErrors",
+      "required": true,
+      "expected": "condition holds",
+      "outcome": "ok",
+      "detail": "0 error(s)",
+      "pass": true
+    },
+    {
+      "check": "user.s3.DeleteObject.missingKey",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "s3.ListObjectsV2.afterCleanup",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "s3.granted.emptyAfterCleanup",
+      "required": true,
+      "expected": "condition holds",
+      "outcome": "ok",
+      "detail": "0 object(s)",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateAccessKey.keysPerUserAccepted",
+      "required": false,
+      "outcome": "noted",
+      "detail": "6 (probe stops at 6)",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateAccessKey.createBeforeDelete",
+      "required": true,
+      "expected": "condition holds",
+      "outcome": "ok",
+      "detail": "replacement needs two keys at once",
+      "pass": true
+    },
+    {
+      "check": "iam.DeleteAccessKey.extra",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.DeleteAccessKey.extra",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.DeleteAccessKey.extra",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.DeleteAccessKey.extra",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.DeleteAccessKey.extra",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateAccessKey.callerSuppliedId",
+      "required": false,
+      "outcome": "ok",
+      "detail": "returned id matches: true",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateAccessKey.callerSuppliedId.repeat",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 409,
+      "errorCode": "EntityAlreadyExists",
+      "detail": "HTTP 409 EntityAlreadyExists: AccessKeyId is already in use",
+      "pass": true
+    },
+    {
+      "check": "iam.ListAccessKeys.callerSuppliedId",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.ListAccessKeys.callerSuppliedId.found",
+      "required": true,
+      "expected": "condition holds",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "s3.callerSuppliedKeyAuthenticates",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.DeleteAccessKey.callerSuppliedId",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateAccessKey.callerSuppliedIdOnly",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 400,
+      "errorCode": "InvalidInput",
+      "detail": "HTTP 400 InvalidInput: AccessKeyId and SecretAccessKey must be supplied together",
+      "pass": true
+    },
+    {
+      "check": "iam.DeleteAccessKey.unknownKey",
+      "required": false,
+      "outcome": "ok",
+      "detail": "AWS returns NoSuchEntity",
+      "pass": true
+    },
+    {
+      "check": "iam.DeleteAccessKey.missingUser",
+      "required": false,
+      "outcome": "ok",
+      "detail": "AWS returns NoSuchEntity",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateUser.other",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.DeleteAccessKey.wrongOwner",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.ListAccessKeys.afterWrongOwnerDelete",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.DeleteAccessKey.wrongOwner.keyKept",
+      "required": true,
+      "expected": "condition holds",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.DeleteUser.other",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.GetAccessKeyLastUsed",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 404,
+      "errorCode": "InvalidAction",
+      "detail": "The action GetAccessKeyLastUsed is not valid for this endpoint",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateAccessKey.toDeactivate",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.UpdateAccessKey.inactive",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "s3.inactiveKeyRejected",
+      "required": false,
+      "outcome": "ok",
+      "detail": "code InvalidAccessKeyId after 0s",
+      "pass": true
+    },
+    {
+      "check": "iam.DeleteAccessKey.deactivated",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateUser.concurrency",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateAccessKey.concurrent",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.PutUserPolicy.concurrent",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateUser.concurrent",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.ListAccessKeys.concurrent",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateAccessKey.concurrent.noLostUpdates",
+      "required": true,
+      "expected": "condition holds",
+      "outcome": "ok",
+      "detail": "6 of 6 keys present",
+      "pass": true
+    },
+    {
+      "check": "iam.ListUserPolicies.concurrent",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.PutUserPolicy.concurrent.noLostUpdates",
+      "required": true,
+      "expected": "condition holds",
+      "outcome": "ok",
+      "detail": "6 of 6 policies present",
+      "pass": true
+    },
+    {
+      "check": "iam.ListUsers.concurrent",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateUser.concurrent.noLostUpdates",
+      "required": true,
+      "expected": "condition holds",
+      "outcome": "ok",
+      "detail": "6 of 6 users present",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteAccessKey.concurrent",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteAccessKey.concurrent",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteAccessKey.concurrent",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteAccessKey.concurrent",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteAccessKey.concurrent",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteAccessKey.concurrent",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteUserPolicy.concurrent",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteUserPolicy.concurrent",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteUserPolicy.concurrent",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteUserPolicy.concurrent",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteUserPolicy.concurrent",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteUserPolicy.concurrent",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteUser.concurrent",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteUser.concurrent",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteUser.concurrent",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteUser.concurrent",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteUser.concurrent",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteUser.concurrent",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteUser.concurrent",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "s3.PutObject.probe",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateUser.enforcement[getObjectOnly]",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.PutUserPolicy.enforcement[getObjectOnly]",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateAccessKey.enforcement[getObjectOnly]",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "enforcement[getObjectOnly].GetObject.root",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "enforcement[getObjectOnly].PutObject.root",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "enforcement[getObjectOnly].PutObject.teamPrefix",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "enforcement[getObjectOnly].ListObjectsV2",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "enforcement[getObjectOnly].DeleteObject",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "enforcement[getObjectOnly].ListObjectsV2.other",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "enforcement[getObjectOnly].iam.CreateUser",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteAccessKey.enforcement",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteUserPolicy.enforcement",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteUser.enforcement",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateUser.enforcement[prefixOnly]",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.PutUserPolicy.enforcement[prefixOnly]",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateAccessKey.enforcement[prefixOnly]",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "enforcement[prefixOnly].GetObject.root",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "enforcement[prefixOnly].PutObject.root",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "enforcement[prefixOnly].PutObject.teamPrefix",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "enforcement[prefixOnly].ListObjectsV2",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "enforcement[prefixOnly].DeleteObject",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "enforcement[prefixOnly].ListObjectsV2.other",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "enforcement[prefixOnly].iam.CreateUser",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteAccessKey.enforcement",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteUserPolicy.enforcement",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteUser.enforcement",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateUser.enforcement[secureTransportCondition]",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.PutUserPolicy.enforcement[secureTransportCondition]",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateAccessKey.enforcement[secureTransportCondition]",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "enforcement[secureTransportCondition].GetObject.root",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "enforcement[secureTransportCondition].PutObject.root",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "enforcement[secureTransportCondition].PutObject.teamPrefix",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "enforcement[secureTransportCondition].ListObjectsV2",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "enforcement[secureTransportCondition].DeleteObject",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "enforcement[secureTransportCondition].ListObjectsV2.other",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "enforcement[secureTransportCondition].iam.CreateUser",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteAccessKey.enforcement",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteUserPolicy.enforcement",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteUser.enforcement",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateUser.enforcement[bucketArnOnly]",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.PutUserPolicy.enforcement[bucketArnOnly]",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateAccessKey.enforcement[bucketArnOnly]",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "enforcement[bucketArnOnly].GetObject.root",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "enforcement[bucketArnOnly].PutObject.root",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "enforcement[bucketArnOnly].PutObject.teamPrefix",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "enforcement[bucketArnOnly].ListObjectsV2",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "enforcement[bucketArnOnly].DeleteObject",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "enforcement[bucketArnOnly].ListObjectsV2.other",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "enforcement[bucketArnOnly].iam.CreateUser",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteAccessKey.enforcement",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteUserPolicy.enforcement",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteUser.enforcement",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateUser.enforcement[s3WildcardOnBucket]",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.PutUserPolicy.enforcement[s3WildcardOnBucket]",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateAccessKey.enforcement[s3WildcardOnBucket]",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "enforcement[s3WildcardOnBucket].GetObject.root",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "enforcement[s3WildcardOnBucket].PutObject.root",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "enforcement[s3WildcardOnBucket].PutObject.teamPrefix",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "enforcement[s3WildcardOnBucket].ListObjectsV2",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "enforcement[s3WildcardOnBucket].DeleteObject",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "enforcement[s3WildcardOnBucket].ListObjectsV2.other",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "enforcement[s3WildcardOnBucket].iam.CreateUser",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 403,
+      "errorCode": "AccessDenied",
+      "detail": "Access Denied.",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteAccessKey.enforcement",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteUserPolicy.enforcement",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteUser.enforcement",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateUser.enforcement[s3WildcardEverywhere]",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.PutUserPolicy.enforcement[s3WildcardEverywhere]",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateAccessKey.enforcement[s3WildcardEverywhere]",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "enforcement[s3WildcardEverywhere].GetObject.root",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "enforcement[s3WildcardEverywhere].PutObject.root",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "enforcement[s3WildcardEverywhere].PutObject.teamPrefix",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "enforcement[s3WildcardEverywhere].ListObjectsV2",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "enforcement[s3WildcardEverywhere].DeleteObject",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "enforcement[s3WildcardEverywhere].ListObjectsV2.other",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "enforcement[s3WildcardEverywhere].iam.CreateUser",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteUser.escalationProbe",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteAccessKey.enforcement",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteUserPolicy.enforcement",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteUser.enforcement",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateUser.enforcement[coarseAdminAction]",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.PutUserPolicy.enforcement[coarseAdminAction]",
+      "required": false,
+      "outcome": "error",
+      "httpStatus": 400,
+      "errorCode": "MalformedPolicyDocument",
+      "detail": "not a valid action: 'Admin'",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteUser.enforcement",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteObject.probe",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateUser.persist",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.PutUserPolicy.persist",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.CreateAccessKey.persist",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "fixture.restart",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "fixture.restart.duration",
+      "required": false,
+      "outcome": "noted",
+      "detail": "13s",
+      "pass": true
+    },
+    {
+      "check": "persist.GetUser",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "persist.GetUserPolicy",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "persist.ListAccessKeys",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "persist.ListAccessKeys.containsKey",
+      "required": true,
+      "expected": "condition holds",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "persist.keyAuthorized",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "persist.HeadBucket",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "persist.HeadObject",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteAccessKey.persist",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteUserPolicy.persist",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteUser.persist",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "revoke.before.ListObjectsV2",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.DeleteUserPolicy",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "revoke.policyRemoved.accessDenied",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "revoke.policyRemoved.latency",
+      "required": false,
+      "outcome": "noted",
+      "detail": "0s",
+      "pass": true
+    },
+    {
+      "check": "iam.DeleteAccessKey",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "revoke.keyDeleted.invalidAccessKeyId",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "revoke.keyDeleted.latency",
+      "required": false,
+      "outcome": "noted",
+      "detail": "0s",
+      "pass": true
+    },
+    {
+      "check": "iam.ListAccessKeys.afterDelete",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.ListAccessKeys.afterDelete.absent",
+      "required": true,
+      "expected": "condition holds",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.DeleteAccessKey.again",
+      "required": false,
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.DeleteUser",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "iam.GetUser.afterDelete",
+      "required": true,
+      "expected": "HTTP 404 error NoSuchEntity",
+      "outcome": "error",
+      "httpStatus": 404,
+      "errorCode": "NoSuchEntity",
+      "detail": "the user with name compat-u-0lu9rhpp cannot be found.",
+      "pass": true
+    },
+    {
+      "check": "iam.DeleteUser.again",
+      "required": true,
+      "expected": "HTTP 404 error NoSuchEntity",
+      "outcome": "error",
+      "httpStatus": 404,
+      "errorCode": "NoSuchEntity",
+      "detail": "the user with name compat-u-0lu9rhpp cannot be found.",
+      "pass": true
+    },
+    {
+      "check": "cleanup.DeleteObject.seed",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "s3.DeleteBucket.empty",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "s3.DeleteBucket.empty",
+      "required": true,
+      "expected": "success",
+      "outcome": "ok",
+      "pass": true
+    },
+    {
+      "check": "s3.HeadBucket.afterDelete",
+      "required": true,
+      "expected": "HTTP 404 error NotFound or NoSuchBucket",
+      "outcome": "error",
+      "httpStatus": 404,
+      "errorCode": "NotFound",
+      "detail": "Not Found",
+      "pass": true
+    }
+  ]
+}
