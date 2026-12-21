@@ -132,12 +132,12 @@ secret handling, and cleanup in the documentation for every language.
 
 ### 2. Prove one complete resource
 
-- [ ] Scaffold the plugin and provider configuration. Start with `Bucket`. Generate
+- [x] Scaffold the plugin and provider configuration. Start with `Bucket`. Generate
   the schema and a Go SDK, and exercise the same resource from Go and YAML.
-- [ ] Test preview, create, no-op update, refresh, import, rename, out-of-band deletion,
+- [x] Test preview, create, no-op update, refresh, import, rename, out-of-band deletion,
   permission errors, and safe destroy. Confirm a failed destroy leaves existing objects
   and the bucket intact. Never add automatic recursive deletion to the test cleanup.
-- [ ] Verify SDK generation produces a clean diff when repeated with pinned tools.
+- [x] Verify SDK generation produces a clean diff when repeated with pinned tools.
   Review token names, secret annotations, and replacement behavior before adding IAM.
 
 ### 3. Complete the access workflow
