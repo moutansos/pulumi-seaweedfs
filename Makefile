@@ -38,7 +38,8 @@ GO_MODULES := provider tests sdk examples/go
 
 SDK_LANGUAGES := go nodejs python dotnet java
 
-.PHONY: tools provider schema codegen codegen-check schema-compat lint test-unit test-provider test-languages \
+.PHONY: tools provider schema codegen codegen-check schema-compat lint test-unit test-provider test-languages test-dist \
+	test-release-download test-published \
 	$(addprefix sdk-,$(SDK_LANGUAGES)) \
 	pull compat compat-matrix compat-diff fixture-clean
 
@@ -168,6 +169,59 @@ licenses: $(GO_LICENSES)
 			echo "$$p:"; echo "$$out" | grep -v '^W[0-9]\|\.[sh]$$'; exit 1; fi; \
 	done; echo "licenses: all allowed on $(RELEASE_PLATFORMS)"
 
+# Release archives for every platform, named as the Pulumi CLI expects to
+# download them: pulumi-resource-seaweedfs-v<version>-<os>-<arch>.tar.gz with the
+# binary at the root, plus LICENSE, README.md, and the license texts (and, for
+# MPL-2.0, the source) of the Go modules compiled in. Archives are reproducible:
+# fixed order, owner, and modification time (the last commit's).
+DIST_DIR := $(BUILD_DIR)/dist
+SOURCE_DATE_EPOCH ?= $(shell git log -1 --format=%ct)
+
+.PHONY: dist
+dist: $(GO_LICENSES)
+	rm -rf '$(DIST_DIR)' && mkdir -p '$(DIST_DIR)'
+	@set -e; for p in $(RELEASE_PLATFORMS); do \
+		os=$${p%/*}; arch=$${p#*/}; ext=; [ "$$os" = windows ] && ext=.exe; \
+		stage='$(DIST_DIR)/stage'/$$os-$$arch; mkdir -p "$$stage"; \
+		echo "building $$os/$$arch"; \
+		(cd provider && CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath \
+			-ldflags "-s -w -X main.Version=$(VERSION)" -o "$$stage/$(PROVIDER)$$ext" ./cmd/$(PROVIDER)); \
+		(cd provider && GOOS=$$os GOARCH=$$arch '$(GO_LICENSES)' save ./cmd/$(PROVIDER) \
+			$(addprefix --ignore ,$(LICENSE_IGNORES)) --save_path "$$stage/THIRD_PARTY_LICENSES" 2>/dev/null); \
+		if [ "$$os" = windows ]; then mkdir -p "$$stage/THIRD_PARTY_LICENSES/github.com/mattn/go-localereader"; \
+			printf '%s\n' 'MIT License, as stated in the README of https://github.com/mattn/go-localereader' \
+				'(the module has no LICENSE file).' > "$$stage/THIRD_PARTY_LICENSES/github.com/mattn/go-localereader/NOTICE"; fi; \
+		cp LICENSE README.md "$$stage/"; \
+		tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@$(SOURCE_DATE_EPOCH) \
+			-C "$$stage" -czf '$(DIST_DIR)'/$(PROVIDER)-v$(VERSION)-$$os-$$arch.tar.gz .; \
+	done
+	rm -rf '$(DIST_DIR)/stage'
+	cp schema.json '$(DIST_DIR)/schema.json'
+	cd '$(DIST_DIR)' && sha256sum *.tar.gz schema.json > checksums.txt
+
+# The CLI installs the plugin from the archives of `make dist`, served locally.
+test-dist: tools pull
+	@test -f '$(DIST_DIR)/$(PROVIDER)-v$(VERSION)-linux-amd64.tar.gz' || { echo "run make dist first"; exit 1; }
+	cd tests && SEAWEEDFS_FIXTURE_REQUIRED=1 SEAWEEDFS_IMAGE='$(SEAWEEDFS_IMAGE)' \
+		PROVIDER_BIN='$(PROVIDER_BIN)' PULUMI_BIN='$(PULUMI)' \
+		PLUGIN_VERSION='$(VERSION)' PLUGIN_DIST_DIR='$(DIST_DIR)' \
+		go test -count=1 -v -timeout 15m -run TestPluginDownload ./provider/
+
+# After a release: the CLI installs VERSION of the plugin from the GitHub release.
+test-release-download: provider tools pull
+	cd tests && SEAWEEDFS_FIXTURE_REQUIRED=1 SEAWEEDFS_IMAGE='$(SEAWEEDFS_IMAGE)' \
+		PROVIDER_BIN='$(PROVIDER_BIN)' PULUMI_BIN='$(PULUMI)' \
+		PLUGIN_VERSION='$(VERSION)' PLUGIN_DOWNLOAD_URL='github://api.github.com/moutansos/pulumi-seaweedfs' \
+		go test -count=1 -v -timeout 15m -run TestPluginDownload ./provider/
+
+# After a release: the examples with VERSION of every published SDK, installed
+# from npm, NuGet, and the Go module proxy, with no plugin cached.
+test-published: provider tools pull
+	cd tests && SEAWEEDFS_FIXTURE_REQUIRED=1 SEAWEEDFS_IMAGE='$(SEAWEEDFS_IMAGE)' \
+		PROVIDER_BIN='$(PROVIDER_BIN)' PULUMI_BIN='$(PULUMI)' \
+		SDK_SOURCE=published SDK_VERSION='$(VERSION)' \
+		go test -count=1 -v -timeout 45m -run TestLanguages ./provider/
+
 lint:
 	@for m in $(GO_MODULES); do \
 		unformatted="$$(cd $$m && gofmt -l .)"; \
@@ -176,6 +230,7 @@ lint:
 	@set -e; for m in $(GO_MODULES); do (cd $$m && go vet ./... && go mod tidy -diff); done
 
 test-unit:
+	cd scripts && python3 -m unittest -q version_test
 	cd tests && go test -race -count=1 ./fixture/
 	cd provider && go test -race -count=1 ./...
 
@@ -183,7 +238,7 @@ test-unit:
 test-provider: provider tools pull
 	cd tests && SEAWEEDFS_FIXTURE_REQUIRED=1 SEAWEEDFS_IMAGE='$(SEAWEEDFS_IMAGE)' \
 		PROVIDER_BIN='$(PROVIDER_BIN)' PULUMI_BIN='$(PULUMI)' \
-		go test -race -count=1 -v -timeout 30m -skip TestLanguages ./provider/
+		go test -race -count=1 -v -timeout 30m -skip 'TestLanguages|TestPluginDownload' ./provider/
 
 # The four-resource example in every language, against the SDK packages from
 # build-sdks. Needs Node.js, Python 3, the .NET 10 SDK, JDK 11, and Gradle 8.

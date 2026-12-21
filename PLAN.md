@@ -161,7 +161,7 @@ secret handling, and cleanup in the documentation for every language.
   out of pull request jobs. Pin toolchains and check third-party license obligations.
 - [x] Before publishing, choose an open-source license, confirm package names, and
   document release ownership, support scope, security reporting, and contribution rules.
-- [ ] On a semantic version tag, build plugin archives for Linux, macOS, and Windows
+- [x] On a semantic version tag, build plugin archives for Linux, macOS, and Windows
   on amd64 and arm64. Publish checksums, schema, and release notes alongside
   `pulumi-resource-seaweedfs-v<version>-<os>-<arch>.tar.gz` assets. Configure
   `pluginDownloadURL` for the release host and verify automatic installation.
@@ -169,6 +169,9 @@ secret handling, and cleanup in the documentation for every language.
   registries. Test installation in clean projects outside this checkout, including a
   machine without the plugin cached. Submit the package to the Pulumi Registry.
   Verify discovery for YAML and HCL before promoting the release candidate.
+  *Status:* the [release workflow](docs/releasing.md) publishes the Go module tag, npm,
+  and NuGet packages and tests them in clean projects with no plugin cached. PyPI (#5),
+  Maven Central (#6), and the Pulumi Registry with YAML and HCL discovery (#7) remain.
 
 **First implementation pull request:** deliver the disposable API compatibility test,
 its results, and the minimum supported gateway configuration. This establishes the

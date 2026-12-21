@@ -18,6 +18,9 @@ import (
 type language struct {
 	dir     string
 	prepare func(t *testing.T, s *stack, p sdkPackages)
+	// published prepares the example to use the released SDK from its public
+	// registry; nil when the language has no published package.
+	published func(t *testing.T, s *stack, version string)
 }
 
 // sdkPackages locates the output of `make build-sdks`.
@@ -31,22 +34,32 @@ var languages = []language{
 	{dir: "yaml"},
 	{dir: "go", prepare: func(t *testing.T, s *stack, _ sdkPackages) {
 		s.tool("go", "mod", "edit", "-replace=github.com/moutansos/pulumi-seaweedfs/sdk="+filepath.Join(repoRoot, "sdk"))
+	}, published: func(t *testing.T, s *stack, version string) {
+		// A consumer of the tagged module, without the example's replace.
+		s.tool("go", "mod", "edit", "-dropreplace=github.com/moutansos/pulumi-seaweedfs/sdk")
+		s.tool("go", "get", "github.com/moutansos/pulumi-seaweedfs/sdk@v"+version)
+		s.tool("go", "mod", "tidy")
 	}},
 	{dir: "typescript", prepare: func(t *testing.T, s *stack, p sdkPackages) {
 		npmInstall(t, s, p)
 		// Type-check the strict project; Pulumi itself runs it with ts-node.
 		s.tool("npx", "--no-install", "tsc", "--noEmit")
+	}, published: func(t *testing.T, s *stack, _ string) {
+		s.tool("npm", "install", "--no-audit", "--no-fund")
+		s.tool("npx", "--no-install", "tsc", "--noEmit")
 	}},
-	{dir: "javascript", prepare: npmInstall},
+	{dir: "javascript", prepare: npmInstall, published: func(t *testing.T, s *stack, _ string) {
+		s.tool("npm", "install", "--no-audit", "--no-fund")
+	}},
 	{dir: "python", prepare: func(t *testing.T, s *stack, p sdkPackages) {
 		// The wheel by path, so pip never looks for the SDK on PyPI.
 		s.tool("python3", "-m", "venv", "venv")
 		s.tool(filepath.Join("venv", "bin", "pip"), "install", "--quiet", onePackage(t, p.dir, "pulumi_seaweedfs-*.whl"),
 			"-r", "requirements.txt")
 	}},
-	{dir: "csharp", prepare: dotnetBuild},
+	{dir: "csharp", prepare: dotnetBuild, published: dotnetPublished},
 	// F# checks that the shared assembly works from a second .NET language.
-	{dir: "fsharp", prepare: dotnetBuild},
+	{dir: "fsharp", prepare: dotnetBuild, published: dotnetPublished},
 	{dir: "java", prepare: func(t *testing.T, s *stack, p sdkPackages) {
 		// The SDK's group resolves only from the local build, never Maven Central.
 		gradle := readFile(t, filepath.Join(s.dir, "build.gradle"))
@@ -64,8 +77,16 @@ var languages = []language{
 // TestLanguages runs the four-resource example in every language against one
 // gateway: update, access check, clean second preview, refresh, unchanged
 // update, and destroy.
+//
+// With SDK_SOURCE=published, it instead installs SDK_VERSION of each published
+// SDK from its public registry, in a clean project with an empty plugin cache,
+// so the CLI downloads the plugin from the release.
 func TestLanguages(t *testing.T) {
 	requireTools(t)
+	if os.Getenv("SDK_SOURCE") == "published" {
+		testPublished(t, os.Getenv("SDK_VERSION"))
+		return
+	}
 	p := sdkPackages{dir: os.Getenv("SDK_PACKAGES_DIR"), maven: os.Getenv("SDK_MAVEN_REPO")}
 	if p.dir == "" || p.maven == "" {
 		msg := "SDK_PACKAGES_DIR and SDK_MAVEN_REPO must be set; run `make test-languages`"
@@ -83,17 +104,37 @@ func TestLanguages(t *testing.T) {
 	for _, lang := range languages {
 		t.Run(lang.dir, func(t *testing.T) {
 			t.Parallel()
-			runExample(t, gw, lang, p)
+			s := newStack(t, gw, exampleFiles(t, lang.dir))
+			s.setEnv("NUGET_PACKAGES="+p.nuget, "DOTNET_CLI_TELEMETRY_OPTOUT=1", "DOTNET_NOLOGO=1")
+			if lang.prepare != nil {
+				lang.prepare(t, s, p)
+			}
+			runExample(t, gw, s)
 		})
 	}
 }
 
-func runExample(t *testing.T, gw *fixture.Gateway, lang language, p sdkPackages) {
-	s := newStack(t, gw, exampleFiles(t, lang.dir))
-	s.setEnv("NUGET_PACKAGES="+p.nuget, "DOTNET_CLI_TELEMETRY_OPTOUT=1", "DOTNET_NOLOGO=1")
-	if lang.prepare != nil {
-		lang.prepare(t, s, p)
+func testPublished(t *testing.T, version string) {
+	if version == "" {
+		t.Fatal("SDK_SOURCE=published needs SDK_VERSION")
 	}
+	gw := fixture.Start(t, fixture.Options{})
+	for _, lang := range languages {
+		t.Run(lang.dir, func(t *testing.T) {
+			if lang.published == nil {
+				t.Skip("no published package")
+			}
+			t.Parallel()
+			s := newStackWith(t, gw, exampleFiles(t, lang.dir), true)
+			s.setEnv("NUGET_PACKAGES="+filepath.Join(s.root, "nuget"), "DOTNET_CLI_TELEMETRY_OPTOUT=1", "DOTNET_NOLOGO=1",
+				"GOFLAGS=-mod=mod")
+			lang.published(t, s, version)
+			runExample(t, gw, s)
+		})
+	}
+}
+
+func runExample(t *testing.T, gw *fixture.Gateway, s *stack) {
 	name, user := fixture.RandomName("ex-", 12), fixture.RandomName("ex-", 8)
 	s.must("config", "set", "bucketName", name)
 	s.must("config", "set", "userName", user)
@@ -194,6 +235,12 @@ func dotnetBuild(t *testing.T, s *stack, p sdkPackages) {
   </packageSourceMapping>
 </configuration>
 `)
+	s.tool("dotnet", "build", "--nologo")
+}
+
+// dotnetPublished builds against nuget.org only, with an empty package cache.
+func dotnetPublished(t *testing.T, s *stack, _ string) {
+	t.Helper()
 	s.tool("dotnet", "build", "--nologo")
 }
 

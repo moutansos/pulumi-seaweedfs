@@ -8,3 +8,4 @@ examples/**/venv/
 examples/**/obj/
 examples/**/.gradle/
 examples/**/Pulumi.*.yaml
+__pycache__/
