@@ -59,6 +59,18 @@ func TestEquivalentToGatewayForms(t *testing.T) {
 			`{"Statement":[{"Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:s3:::a/*"}]}`,
 			`{"Version":"","Statement":[{"Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:s3:::a/*"}]}`,
 		},
+		"null sid": {
+			`{"Version":"2012-10-17","Statement":[{"Sid":null,"Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:s3:::a/*"}]}`,
+			`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:s3:::a/*"}]}`,
+		},
+		"null version": {
+			`{"Version":null,"Statement":[{"Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:s3:::a/*"}]}`,
+			`{"Version":"","Statement":[{"Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:s3:::a/*"}]}`,
+		},
+		"empty condition": {
+			`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:s3:::a/*","Condition":{}}]}`,
+			`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:s3:::a/*"}]}`,
+		},
 		"empty sid": {
 			`{"Version":"2012-10-17","Statement":[{"Sid":"","Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:s3:::a/*"}]}`,
 			`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:s3:::a/*"}]}`,
@@ -106,22 +118,25 @@ func TestValidatePolicy(t *testing.T) {
 		"condition not map": `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:GetObject","Resource":"*","Condition":{"Bool":"x"}}]}`,
 		"empty bucket":      `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:s3:::/x"}]}`,
 		"no bucket":         `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:s3:::"}]}`,
+		"null version":      `{"Version":null,"Statement":[{"Effect":"Allow","Action":"s3:GetObject","Resource":"*"}]}`,
+		"number version":    `{"Version":1,"Statement":[{"Effect":"Allow","Action":"s3:GetObject","Resource":"*"}]}`,
 		"not json":          `{`,
 		"not object":        `[]`,
 		"no statement":      `{"Version":"2012-10-17"}`,
 		"empty":             `{"Version":"2012-10-17","Statement":[]}`,
-		"deny":              `{"Statement":[{"Effect":"Deny","Action":"s3:*","Resource":"*"}]}`,
-		"not action":        `{"Statement":[{"Effect":"Allow","NotAction":"s3:GetObject","Resource":"*"}]}`,
-		"principal":         `{"Statement":[{"Effect":"Allow","Principal":"*","Action":"s3:GetObject","Resource":"*"}]}`,
-		"iam action":        `{"Statement":[{"Effect":"Allow","Action":["s3:GetObject","iam:CreateUser"],"Resource":"*"}]}`,
-		"no action":         `{"Statement":[{"Effect":"Allow","Resource":"*"}]}`,
-		"no resource":       `{"Statement":[{"Effect":"Allow","Action":"s3:GetObject"}]}`,
-		"other resource":    `{"Statement":[{"Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:sqs:::q"}]}`,
-		"number action":     `{"Statement":[{"Effect":"Allow","Action":[1],"Resource":"*"}]}`,
+		"deny":              `{"Version":"2012-10-17","Statement":[{"Effect":"Deny","Action":"s3:*","Resource":"*"}]}`,
+		"not action":        `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:GetObject","NotAction":"s3:PutObject","Resource":"*"}]}`,
+		"principal":         `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":"*","Action":"s3:GetObject","Resource":"*"}]}`,
+		"iam action":        `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetObject","iam:CreateUser"],"Resource":"*"}]}`,
+		"no action":         `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Resource":"*"}]}`,
+		"no resource":       `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:GetObject"}]}`,
+		"other resource":    `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:sqs:::q"}]}`,
+		"number action":     `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":[1],"Resource":"*"}]}`,
 	}
 	for name, doc := range errs {
-		if r := ValidatePolicy(doc); len(r.Errors) == 0 {
-			t.Errorf("%s: accepted", name)
+		// Exactly one error, so a fixture cannot pass for an unrelated reason.
+		if r := ValidatePolicy(doc); len(r.Errors) != 1 {
+			t.Errorf("%s: got errors %q; want one", name, r.Errors)
 		}
 	}
 	for _, doc := range []string{

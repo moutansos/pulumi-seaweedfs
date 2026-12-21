@@ -16,8 +16,8 @@ var listKeys = []string{"Action", "NotAction", "Resource", "NotResource"}
 // NormalizePolicy returns a canonical form of a policy document: compact,
 // with object keys sorted, a single statement as an array, and every value
 // that may be a string or a list (statement list fields and condition values)
-// as a list. A missing Version and an empty Sid are dropped the way the
-// gateway drops them. Array order is significant and kept. URL-encoded
+// as a list. As in the gateway's stored form, a missing or null Version is
+// empty, and a null or empty Sid and an empty Condition are dropped. Array order is significant and kept. URL-encoded
 // documents, as AWS returns them, are decoded first.
 func NormalizePolicy(doc string) (string, error) {
 	v, err := parsePolicy(doc)
@@ -26,7 +26,7 @@ func NormalizePolicy(doc string) (string, error) {
 	}
 	if m, ok := v.(map[string]any); ok {
 		// The gateway always returns Version, empty when it was missing.
-		if ver, ok := m["Version"]; !ok || ver == "" {
+		if ver := m["Version"]; ver == nil || ver == "" {
 			m["Version"] = ""
 		}
 		if st, ok := m["Statement"]; ok {
@@ -41,8 +41,11 @@ func NormalizePolicy(doc string) (string, error) {
 						sm[k] = asList(x)
 					}
 				}
-				if sid, ok := sm["Sid"]; ok && sid == "" {
+				if sid, ok := sm["Sid"]; ok && (sid == nil || sid == "") {
 					delete(sm, "Sid")
+				}
+				if cond, ok := sm["Condition"].(map[string]any); ok && len(cond) == 0 {
+					delete(sm, "Condition")
 				}
 				if cond, ok := sm["Condition"].(map[string]any); ok {
 					for _, op := range cond {
@@ -133,6 +136,8 @@ func ValidatePolicy(doc string) PolicyIssues {
 	switch ver, ok := m["Version"]; {
 	case !ok:
 		r.Errors = append(r.Errors, `policy needs "Version": "2012-10-17"`)
+	case !isString(ver):
+		r.Errors = append(r.Errors, `policy Version must be a string such as "2012-10-17"`)
 	case ver != "2012-10-17":
 		r.Warnings = append(r.Warnings, fmt.Sprintf("policy Version %v is unusual; use \"2012-10-17\"", ver))
 	}
@@ -211,6 +216,11 @@ func ValidatePolicy(doc string) PolicyIssues {
 		}
 	}
 	return r
+}
+
+func isString(v any) bool {
+	_, ok := v.(string)
+	return ok
 }
 
 // conditionProblem checks the shape the gateway accepts: operators mapping

@@ -238,8 +238,9 @@ An access key for a user.
 
 Change `rotationId`. The new key is created before the old one is revoked; SeaweedFS
 allows more than two keys per user (the compatibility suite checks two, and saw six). If
-creating the new key fails, the old key stays in state and keeps working. For consumers that need time to switch, declare two `AccessKey`
-resources and change one `rotationId` at a time.
+creating the new key fails, the old key stays in state and keeps working. For consumers
+that need time to switch, declare two `AccessKey` resources and change one `rotationId` at
+a time.
 
 ### Lost responses
 

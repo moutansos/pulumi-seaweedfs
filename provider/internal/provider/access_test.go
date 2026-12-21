@@ -62,7 +62,7 @@ func TestUserPolicyCheck(t *testing.T) {
 		t.Fatalf("valid policy: %v %v", resp.Failures, err)
 	}
 	resp, err = s.Check(p.CheckRequest{Urn: policyURN, Inputs: strMap("userName", "a/b", "name", "x y",
-		"policy", `{"Statement":[{"Effect":"Deny","Action":"s3:*","Resource":"*"}]}`)})
+		"policy", `{"Version":"2012-10-17","Statement":[{"Effect":"Deny","Action":"s3:*","Resource":"*"}]}`)})
 	if err != nil {
 		t.Fatal(err)
 	}

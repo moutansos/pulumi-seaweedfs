@@ -307,6 +307,9 @@ func (c *Client) CreateAccessKey(ctx context.Context, user string) (AccessKey, e
 		switch {
 		case err == nil:
 			return key, nil
+		case attempt == 0 && errorCode(err) == "LimitExceeded":
+			// A definite answer to the only request: nothing was created.
+			return AccessKey{}, err
 		case ClassOf(err) == ClassConflict, ClassOf(err) == ClassCanceled:
 			// The ID is taken, which with a fresh random ID means a replayed
 			// or earlier request created it; or the request may have reached
@@ -388,4 +391,13 @@ func randomString(n int, charset string) (string, error) {
 		b[i] = charset[v.Int64()]
 	}
 	return string(b), nil
+}
+
+// errorCode returns the gateway error code of a classified error.
+func errorCode(err error) string {
+	var e *Error
+	if errors.As(err, &e) {
+		return e.Code
+	}
+	return ""
 }

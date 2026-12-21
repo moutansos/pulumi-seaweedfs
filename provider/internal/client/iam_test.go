@@ -97,6 +97,9 @@ func (f *fakeIAM) serve(w http.ResponseWriter, r *http.Request) {
 		case plan == "409":
 			iamError(w, 409, "EntityAlreadyExists")
 			return
+		case plan == "limit":
+			iamError(w, 409, "LimitExceeded")
+			return
 		case plan == "replay":
 			f.keys[id] = secret
 			iamError(w, 409, "EntityAlreadyExists")
@@ -250,6 +253,13 @@ func TestCreateAccessKeyDefinitiveFailure(t *testing.T) {
 	}
 	if f.creates != 1 {
 		t.Errorf("%d creates; a definitive answer must not be retried", f.creates)
+	}
+
+	f = &fakeIAM{user: "alice", createPlan: []string{"limit"}}
+	c = iamClient(t, newFakeIAM(t, f))
+	_, err = c.CreateAccessKey(context.Background(), "alice")
+	if errors.As(err, &amb) || errorCode(err) != "LimitExceeded" || f.creates != 1 {
+		t.Fatalf("key limit: got %v after %d creates, want a plain LimitExceeded error", err, f.creates)
 	}
 }
 
