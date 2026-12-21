@@ -189,7 +189,7 @@ dist: $(GO_LICENSES)
 		(cd provider && GOOS=$$os GOARCH=$$arch '$(GO_LICENSES)' save ./cmd/$(PROVIDER) \
 			$(addprefix --ignore ,$(LICENSE_IGNORES)) --save_path "$$stage/THIRD_PARTY_LICENSES" \
 			2>"$$stage.log") || { cat "$$stage.log"; exit 1; }; \
-		third="$$stage/THIRD_PARTY_LICENSES"; mkdir -p "$$third/go"; cp "$$(go env GOROOT)/LICENSE" "$$third/go/LICENSE"; \
+		third="$$stage/THIRD_PARTY_LICENSES"; mkdir -p "$$third/go"; cp "$$(cd provider && go env GOROOT)/LICENSE" "$$third/go/LICENSE"; \
 		if [ "$$os" = windows ]; then mkdir -p "$$third/github.com/mattn/go-localereader"; \
 			cp scripts/licenses/go-localereader.LICENSE "$$third/github.com/mattn/go-localereader/LICENSE"; fi; \
 		cp LICENSE README.md "$$stage/"; \

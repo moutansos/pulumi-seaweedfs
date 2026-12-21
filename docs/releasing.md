@@ -18,7 +18,9 @@ credentials to the publishing jobs only.
    jobs** to publish it.
 2. **NuGet:** on nuget.org, open your user name > **Trusted Publishing** and add a policy:
    owner `moutansos`, repository `pulumi-seaweedfs`, workflow file `release.yml`,
-   environment `release`. Then add a repository *variable* (not a secret) named
+   environment `release`, with the scope that allows pushing new packages and versions and
+   the glob `Moutansos.Seaweedfs`. A policy that has not been used yet may show as
+   temporarily active for 7 days; the first release makes it permanent. Then add a repository *variable* (not a secret) named
    `NUGET_USER` holding your nuget.org user name (your profile name, not your email).
    Consider reserving the `Moutansos.` ID prefix.
 3. **npm:** npm can only trust a workflow for a package that already exists, so the first
@@ -27,12 +29,16 @@ credentials to the publishing jobs only.
       `@moutansos` scope.
    2. Run the first release. Its **publish-npm** job fails and prints the two commands
       that download the tested package from the run and publish it.
-   3. On npmjs.com, open the package's **Settings > Trusted Publisher**, choose GitHub
-      Actions, and enter repository owner `moutansos`, repository `pulumi-seaweedfs`,
-      workflow `release.yml`, and environment `release`. Allow `npm publish`. Within the
-      next two days, a publish must succeed, or the configuration expires.
-   4. Re-run the failed jobs of the first release. Publishing to npm is skipped because
+   3. Re-run the failed jobs of the first release. Publishing to npm is skipped because
       the version exists, and the published packages are verified.
+   4. **Just before the second release** (for example, when promoting the first release
+      candidate), open the package's **Settings > Trusted Publisher** on npmjs.com, choose
+      GitHub Actions, and enter repository owner `moutansos`, repository
+      `pulumi-seaweedfs`, workflow `release.yml`, and environment `release`. Allow
+      `npm publish`. A new trusted publisher expires unless a publish through it succeeds
+      within two days, and step 3 does not count, because it publishes nothing. So run the
+      second release right away. If the configuration expired, delete it, add it again,
+      and re-run the failed jobs.
 
    From then on, every release publishes to npm by itself, with
    [provenance](https://docs.npmjs.com/generating-provenance-statements). Consider

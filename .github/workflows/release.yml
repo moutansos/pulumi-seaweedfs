@@ -56,7 +56,8 @@ jobs:
           fi
       - name: Check for the first npm release
         run: |
-          if npm view "$NPM_PACKAGE" name 2>&1 | grep -q E404; then
+          out="$(npm view "$NPM_PACKAGE" name 2>&1)" || true
+          if grep -q E404 <<<"$out"; then
             echo "::warning::$NPM_PACKAGE is not on npm yet. Its first version must be published by hand; publish-npm will fail with instructions. See docs/releasing.md."
           fi
 
@@ -202,6 +203,7 @@ jobs:
           if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             # A rerun after a partial upload.
             gh release upload "v$VERSION" --repo "$GITHUB_REPOSITORY" --clobber release/dist/*
+            gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false
             exit 0
           fi
           prerelease=
@@ -281,7 +283,8 @@ jobs:
             echo "$NPM_PACKAGE@$VERSION is already published"
             exit 0
           fi
-          if npm view "$NPM_PACKAGE" name 2>&1 | grep -q E404; then
+          out="$(npm view "$NPM_PACKAGE" name 2>&1)" || true
+          if grep -q E404 <<<"$out"; then
             {
               echo "::error::$NPM_PACKAGE is not on npm yet, and npm only trusts this workflow for an existing package."
               echo "Publish this version by hand (your npm account needs two-factor authentication):"
@@ -291,7 +294,10 @@ jobs:
             } | tee -a "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
-          npm publish "$tarball" --access public --tag "$tag"
+          if ! npm publish "$tarball" --access public --tag "$tag"; then
+            echo "::error::npm refused the publish. Check the package's trusted publisher on npmjs.com: it must name workflow release.yml and environment release, allow npm publish, and not have expired (docs/releasing.md). Then re-run the failed jobs."
+            exit 1
+          fi
 
   publish-nuget:
     name: publish to NuGet
