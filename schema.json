@@ -1,7 +1,7 @@
 {
   "name": "seaweedfs",
   "displayName": "SeaweedFS",
-  "version": "0.0.1-alpha.0",
+  "version": "0.1.0-rc.1",
   "description": "Manage buckets, users, inline policies, and access keys on an existing SeaweedFS S3 gateway.",
   "keywords": [
     "seaweedfs",

@@ -14,7 +14,7 @@ PULUMI              := $(PULUMI_DIR)/pulumi
 export PATH := $(PULUMI_DIR):$(PATH)
 
 # Provider version embedded in the plugin, schema, and SDKs. Releases override it.
-VERSION     ?= 0.0.1-alpha.0
+VERSION     ?= 0.1.0-rc.1
 PROVIDER    := pulumi-resource-seaweedfs
 PROVIDER_BIN := $(CURDIR)/bin/$(PROVIDER)
 

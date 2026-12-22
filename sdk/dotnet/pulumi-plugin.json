@@ -1,6 +1,6 @@
 {
   "resource": true,
   "name": "seaweedfs",
-  "version": "0.0.1-alpha.0",
+  "version": "0.1.0-rc.1",
   "server": "github://api.github.com/moutansos/pulumi-seaweedfs"
 }

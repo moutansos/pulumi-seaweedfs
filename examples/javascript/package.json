@@ -3,7 +3,7 @@
   "private": true,
   "main": "index.js",
   "dependencies": {
-    "@moutansos/pulumi-seaweedfs": "0.0.1-alpha.0",
+    "@moutansos/pulumi-seaweedfs": "0.1.0-rc.1",
     "@pulumi/pulumi": "^3.282.0"
   }
 }
