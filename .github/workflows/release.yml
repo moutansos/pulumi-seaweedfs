@@ -32,18 +32,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Require the head of main
-        env:
-          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+      - name: Require main
         run: |
           if [ "$GITHUB_REF" != refs/heads/main ]; then
             echo "::error::Run the release workflow from main, not $GITHUB_REF."
-            exit 1
-          fi
-          # Also stops "Re-run all jobs" of a finished release from cutting another one.
-          head="$(git ls-remote "$REPO_URL" refs/heads/main | cut -f1)"
-          if [ "$head" != "$GITHUB_SHA" ]; then
-            echo "::error::main is at $head, but this run started at $GITHUB_SHA. Start a new run."
             exit 1
           fi
       - name: Require the NuGet user name
@@ -94,6 +86,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           gradle-version: '8.14.3'
+      - name: Refuse to cut a second release from one run
+        run: |
+          # The tags name the run that pushed them (see "Commit and tag locally").
+          tags="$(git for-each-ref refs/tags --format='%(refname:short) %(contents:body)')"
+          if grep -E " Release-Run: $GITHUB_RUN_ID\$" <<<"$tags"; then
+            echo "::error::This run already pushed the tags above. Use \"Re-run failed jobs\", or start a new run for another release."
+            exit 1
+          fi
       - name: Compute the version
         id: version
         env:
@@ -117,8 +117,8 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           git commit -m "Release v$VERSION"
-          git tag -a "v$VERSION" -m "v$VERSION"
-          git tag -a "sdk/v$VERSION" -m "Go SDK v$VERSION"
+          git tag -a "v$VERSION" -m "v$VERSION" -m "Release-Run: $GITHUB_RUN_ID"
+          git tag -a "sdk/v$VERSION" -m "Go SDK v$VERSION" -m "Release-Run: $GITHUB_RUN_ID"
           # Nothing is pushed until every check below passes.
           mkdir -p build
           git bundle create build/release.bundle "^$GITHUB_SHA" HEAD "v$VERSION" "sdk/v$VERSION"
@@ -156,7 +156,7 @@ jobs:
             build/release.bundle
 
   tag:
-    name: push the release commit and tags
+    name: push the release tags
     needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -179,8 +179,8 @@ jobs:
           git fetch "$bundle" "refs/tags/v${VERSION}:refs/tags/v${VERSION}" "refs/tags/sdk/v${VERSION}:refs/tags/sdk/v${VERSION}"
           commit="$(git rev-parse "v$VERSION^{commit}")"
           test "$(git rev-parse "$commit^")" = "$GITHUB_SHA"
-          # Atomic, and refused if main moved since the release started.
-          git push --atomic origin "${commit}:refs/heads/main" "v${VERSION}" "sdk/v${VERSION}"
+          # The release commit is reachable only from its tags; main accepts pull requests only.
+          git push --atomic origin "v${VERSION}" "sdk/v${VERSION}"
 
   github-release:
     name: GitHub release

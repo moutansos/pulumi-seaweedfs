@@ -27,9 +27,10 @@ All were tested with Pulumi CLI 3.282.0 against SeaweedFS 4.57 and 4.58.
 
 ## Packages
 
-Each example pins the SDK version of the latest release, so with released packages it
-runs as is: `npm install` or `dotnet build`. The Go example's `replace` directive points at
-this repository's SDK; to use the released module, run
+Each example pins a released SDK version. On `main` that can be older than the latest
+release; for the examples that match a release, browse its tag. With released packages an
+example runs as is: `npm install` or `dotnet build`. The Go example's `replace` directive
+points at this repository's SDK; to use the released module, run
 `go mod edit -dropreplace=github.com/moutansos/pulumi-seaweedfs/sdk && go mod tidy`. The
 YAML example uses whatever plugin version is installed; pin one as described in the
 [provider reference](../docs/provider.md#installation).
