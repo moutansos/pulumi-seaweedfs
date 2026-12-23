@@ -29,8 +29,10 @@ credentials to the publishing jobs only.
       `@moutansos` scope.
    2. Run the first release. Its **publish-npm** job fails and prints the two commands
       that download the tested package from the run and publish it.
-   3. Re-run the failed jobs of the first release. Publishing to npm is skipped because
-      the version exists, and the published packages are verified.
+   3. Wait until `npm view @moutansos/pulumi-seaweedfs@X.Y.Z-rc.N` finds the version; npm
+      takes a few minutes to process a new package. Then re-run the failed jobs of the
+      first release. Publishing to npm is skipped because the version exists, and the
+      published packages are verified.
    4. **Just before the second release** (for example, when promoting the first release
       candidate), open the package's **Settings > Trusted Publisher** on npmjs.com, choose
       GitHub Actions, and enter repository owner `moutansos`, repository

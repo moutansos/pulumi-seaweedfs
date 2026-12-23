@@ -290,7 +290,8 @@ jobs:
               echo "Publish this version by hand (your npm account needs two-factor authentication):"
               echo "  gh run download $GITHUB_RUN_ID --repo $REPO --name release --dir release"
               echo "  npm publish --access public --tag $tag release/packages/moutansos-pulumi-seaweedfs-$VERSION.tgz"
-              echo "Then add the trusted publisher (docs/releasing.md) and re-run the failed jobs."
+              echo "npm takes a few minutes to process a new package. Once 'npm view $NPM_PACKAGE@$VERSION' finds it, re-run the failed jobs."
+              echo "Add the trusted publisher just before the next release, not now: it expires after two days without a publish (docs/releasing.md)."
             } | tee -a "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
