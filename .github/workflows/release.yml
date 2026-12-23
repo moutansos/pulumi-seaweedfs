@@ -94,6 +94,16 @@ jobs:
             echo "::error::This run already pushed the tags above. Use \"Re-run failed jobs\", or start a new run for another release."
             exit 1
           fi
+      - name: Refuse to release older code than an earlier release
+        run: |
+          # A stale run, re-run after a newer release, would get the next version for old code.
+          for tag in $(git tag --list 'v*'); do
+            base="$(git rev-parse "$tag^{commit}^")"
+            if ! git merge-base --is-ancestor "$base" "$GITHUB_SHA"; then
+              echo "::error::$tag was released from $base, which this run's commit $GITHUB_SHA does not contain. Start a new run from main."
+              exit 1
+            fi
+          done
       - name: Compute the version
         id: version
         env:
