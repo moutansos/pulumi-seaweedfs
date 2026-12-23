@@ -1,6 +1,6 @@
 {
     "name": "@moutansos/pulumi-seaweedfs",
-    "version": "0.1.0-rc.1",
+    "version": "0.1.0",
     "keywords": [
         "seaweedfs",
         "s3",
@@ -24,7 +24,7 @@
     "pulumi": {
         "resource": true,
         "name": "seaweedfs",
-        "version": "0.1.0-rc.1",
+        "version": "0.1.0",
         "server": "github://api.github.com/moutansos/pulumi-seaweedfs"
     }
 }
