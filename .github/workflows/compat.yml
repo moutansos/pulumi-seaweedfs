@@ -61,3 +61,16 @@ jobs:
           name: compat-results-${{ matrix.release }}
           path: ${{ runner.temp }}/compat-results
           if-no-files-found: error
+
+  # Required on main in place of the matrix jobs, whose names change with the pins.
+  all:
+    name: compat (all pinned releases)
+    if: always()
+    needs: [releases, compat]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RELEASES: ${{ needs.releases.result }}
+          COMPAT: ${{ needs.compat.result }}
+        run: test "$RELEASES" = success && test "$COMPAT" = success

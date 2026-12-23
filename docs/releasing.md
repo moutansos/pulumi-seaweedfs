@@ -68,17 +68,16 @@ promote it with `minor` once it is verified.
 
 ## What the workflow does
 
-1. **preflight:** requires that the run started from the head of `main`, and the NuGet user
-   name.
+1. **preflight:** requires `main` and the NuGet user name.
 2. **prepare:** computes the version from the `v*` tags (`scripts/version.py`), writes it
    everywhere it is recorded, regenerates the schema and SDKs, and commits and tags
    locally. With that commit it runs lint, the license check, unit tests, the codegen
    check, the lifecycle tests, and every example against freshly built SDK packages. It then
    builds the plugin archives for Linux, macOS, and Windows on amd64 and arm64
    (`make dist`), and checks that the Pulumi CLI installs the plugin from them.
-3. **tag:** pushes exactly the tested commit to `main` with the tags `vX.Y.Z` and
-   `sdk/vX.Y.Z` (the Go SDK module), in one atomic push that fails if `main` moved since
-   the run started. Nothing is pushed if any check failed.
+3. **tag:** pushes the tags `vX.Y.Z` and `sdk/vX.Y.Z` (the Go SDK module), which point at
+   exactly the tested commit, in one atomic push. Nothing is pushed if any check failed.
+   The commit is not pushed to `main` (see [Versions on main](#versions-on-main)).
 4. **github-release:** creates the GitHub release with the archives, `checksums.txt`,
    `schema.json`, install instructions, and generated notes.
 5. **verify-plugin:** on a clean machine, the Pulumi CLI installs the plugin from the
@@ -88,16 +87,37 @@ promote it with `minor` once it is verified.
    examples in clean projects against the published SDKs and the Go module tag, with no
    plugin cached.
 
+## Versions on main
+
+`main` accepts changes only through pull requests with passing checks, and that includes
+the release workflow. The release commit, which sets the version, therefore sits on top of
+the `main` commit it was started from and is reachable only from its tags. GitHub notes on
+its page that it belongs to no branch; that is expected. npm's provenance names the `main`
+commit the run started from, not the tagged release commit.
+
+The versions recorded on `main` (`Makefile`, the schema, the SDKs, and the examples' pins)
+stay behind the latest release. Releases do not depend on them: the workflow computes the
+next version from the tags. To bring `main` up to date, for example so its examples pin the
+latest release, open a pull request with the result of:
+
+```sh
+python3 scripts/version.py set X.Y.Z && make codegen
+```
+
 ## When something fails
 
 - **Before `tag`:** nothing was pushed or published. Fix the problem on `main` and start a
-  new run; it computes the same version. **Re-run failed jobs** also works if `main` has
-  not moved, for example after a flaky test.
+  new run; it computes the same version. **Re-run failed jobs** also works, for
+  example after a flaky test; it releases the `main` commit the run started from,
+  and refuses if a later release was cut from a newer commit.
 - **After `tag`:** the version is taken. Use **Re-run failed jobs**, which GitHub allows
   for 30 days after the run. Every job after `tag` is safe to rerun: publishing skips
   versions that are already published, and the GitHub release job uploads any missing
-  assets to an existing release. Never use **Re-run all jobs** for a run that pushed its
-  tag; its first job refuses, because `main` has moved.
+  assets to an existing release. Do not use **Re-run all jobs** for a run that pushed its
+  tags: **prepare** refuses, because the tags name the run that made them. After that,
+  **Re-run failed jobs** only repeats the refusal, so if publishing was unfinished,
+  download the tested files with `gh run download <run id> --name release` and finish the
+  remaining steps by hand.
 - **A bad release:** publish a fixed patch release. Deprecate the bad version on npm
   (`npm deprecate @moutansos/pulumi-seaweedfs@X.Y.Z "<reason>"`) and unlist it on NuGet.
   Never move or delete a pushed tag: the Go module proxy and users have already seen it.
