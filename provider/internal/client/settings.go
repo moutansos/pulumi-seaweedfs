@@ -42,6 +42,9 @@ type Settings struct {
 	RequestTimeout time.Duration
 	// MaxAttempts bounds attempts for retryable requests. Zero means 4.
 	MaxAttempts int
+	// Version is the provider version sent in the User-Agent header. Empty
+	// means "dev".
+	Version string
 }
 
 // Normalize validates s and fills defaults.
@@ -85,6 +88,9 @@ func (s Settings) Normalize() (Settings, error) {
 	}
 	if s.MaxAttempts < 1 {
 		errs = append(errs, errors.New("max attempts must be at least 1"))
+	}
+	if s.Version == "" {
+		s.Version = "dev"
 	}
 	return s, errors.Join(errs...)
 }

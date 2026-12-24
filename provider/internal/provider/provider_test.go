@@ -2,6 +2,8 @@ package provider
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -172,6 +174,38 @@ func TestInvalidConfigurationFails(t *testing.T) {
 	})})
 	if err == nil || !strings.Contains(err.Error(), "allowHttp") {
 		t.Errorf("plain HTTP without opt-in: %v", err)
+	}
+}
+
+func TestRequestsCarryThePluginVersion(t *testing.T) {
+	agents := make(chan string, 1)
+	gw := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case agents <- r.UserAgent():
+		default:
+		}
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	t.Cleanup(gw.Close)
+	s := server(t)
+	err := s.Configure(p.ConfigureRequest{Args: property.NewMap(map[string]property.Value{
+		"endpoint":        property.New(gw.URL),
+		"allowHttp":       property.New(true),
+		"accessKeyId":     property.New("K").WithSecret(true),
+		"secretAccessKey": property.New("S").WithSecret(true),
+	})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The gateway refuses everything; only the request matters.
+	_, _ = s.Read(p.ReadRequest{ID: "good-bucket", Urn: bucketURN})
+	select {
+	case ua := <-agents:
+		if !strings.Contains(ua, "pulumi-seaweedfs/0.0.1") {
+			t.Errorf("User-Agent %q lacks the plugin version", ua)
+		}
+	default:
+		t.Fatal("no request reached the gateway")
 	}
 }
 

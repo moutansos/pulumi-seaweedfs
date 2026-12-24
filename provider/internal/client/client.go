@@ -9,10 +9,12 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
 	"github.com/aws/aws-sdk-go-v2/aws/retry"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/iam"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/smithy-go/middleware"
 )
 
 // Client is scoped to one provider instance. It never consults environment
@@ -73,6 +75,10 @@ func New(s Settings) (*Client, error) {
 // Settings returns the normalized settings, including secrets. Never log them.
 func (c *Client) Settings() Settings { return c.settings }
 
+// userAgentProduct identifies the provider in the User-Agent header, which
+// carries it as pulumi-seaweedfs/<version> next to the AWS SDK's own fields.
+const userAgentProduct = "pulumi-seaweedfs"
+
 func awsConfig(s Settings, accessKeyID, secret string) aws.Config {
 	return aws.Config{
 		Region:      s.Region,
@@ -83,6 +89,9 @@ func awsConfig(s Settings, accessKeyID, secret string) aws.Config {
 				o.MaxAttempts = s.MaxAttempts
 				o.MaxBackoff = 5 * time.Second
 			})
+		},
+		APIOptions: []func(*middleware.Stack) error{
+			awsmiddleware.AddUserAgentKeyValue(userAgentProduct, s.Version),
 		},
 	}
 }
