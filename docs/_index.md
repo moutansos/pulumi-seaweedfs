@@ -249,12 +249,12 @@ The [examples](https://github.com/moutansos/pulumi-seaweedfs/tree/main/examples)
 - `allowHttp` (Optional) - Permit `http://` endpoints. Credentials then cross the network unencrypted, so use it only in isolated development environments. Defaults to `false`.
 - `requestTimeoutSeconds` (Optional) - Timeout for each HTTP request to the gateway, in seconds. Defaults to `30`.
 
-Pulumi configuration takes precedence over environment variables. The provider never reads AWS environment variables, shared AWS configuration files, or instance metadata.
+Pulumi configuration takes precedence over environment variables. The provider never takes credentials, a region, or endpoints from AWS environment variables, and never uses shared AWS configuration files or instance metadata.
 
 ## Requirements
 
 - The gateway must enforce authentication, and the configured credentials need administrator rights on it.
-- Managing users, policies, and access keys needs a gateway started with `-s3.iam.readOnly=false`. Also set `-s3.iam.selfServiceRequiresGrant=true`, so that issued keys cannot create further keys for their own user.
+- Managing users, policies, and access keys needs a gateway started with `-s3.iam.readOnly=false`. Also set `-s3.iam.selfServiceRequiresGrant=true`, so that issued keys cannot create further keys for their own user. The standalone `weed s3` command names these flags without the `s3.` prefix.
 
 See [gateway setup](https://github.com/moutansos/pulumi-seaweedfs/blob/main/docs/gateway-setup.md) for the full gateway configuration and [compatibility](https://github.com/moutansos/pulumi-seaweedfs/blob/main/docs/compatibility.md) for the tested SeaweedFS releases.
 

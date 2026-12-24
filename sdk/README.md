@@ -14,7 +14,7 @@ This is an independent community project, not affiliated with Pulumi or SeaweedF
 | Python | `pulumi-seaweedfs` on PyPI (not published yet) |
 | Java | `io.github.moutansos:seaweedfs` on Maven Central (not published yet) |
 | Pulumi YAML | no package; use the resource types such as `seaweedfs:index:Bucket` |
-| Pulumi HCL | no package; declare `source = "pulumi/moutansos/seaweedfs"` in `required_providers` |
+| Pulumi HCL | no package; declare `source = "pulumi/moutansos/seaweedfs"` in `required_providers` (see the [HCL notes](https://github.com/moutansos/pulumi-seaweedfs/blob/main/examples/README.md#local-builds) for installing the plugin) |
 
 The Pulumi CLI downloads the provider plugin from the project's GitHub releases the first
 time a program uses it.
