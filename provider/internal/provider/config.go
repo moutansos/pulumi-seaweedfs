@@ -6,6 +6,7 @@ import (
 	"os"
 	"time"
 
+	p "github.com/pulumi/pulumi-go-provider"
 	"github.com/pulumi/pulumi-go-provider/infer"
 
 	"github.com/moutansos/pulumi-seaweedfs/provider/internal/client"
@@ -62,6 +63,7 @@ func (c *Config) Configure(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	s.Version = p.GetRunInfo(ctx).Version
 	cl, err := client.New(s)
 	if err != nil {
 		return err

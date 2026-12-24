@@ -84,6 +84,7 @@ LOCATIONS = [
     ("examples/fsharp/SeaweedfsExample.fsproj", r'Include="Moutansos.Seaweedfs" Version="([^"]+)"', str),
     ("examples/java/build.gradle", r'"io\.github\.moutansos:seaweedfs:([^"]+)"', str),
     ("examples/hcl/main.tf", r'^\s*version = "([^"]+)"$', str),
+    ("docs/_index.md", r'^\s*version = "([^"]+)"$', str),
     ("examples/go/go.mod", r"^\tgithub\.com/moutansos/pulumi-seaweedfs/sdk v(\S+)$", str),
 ]
 

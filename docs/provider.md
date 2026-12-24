@@ -46,7 +46,8 @@ the environment is not consulted for the other. An incomplete pair is an error.
 The provider never uses AWS environment variables (credentials, region, or
 `AWS_ENDPOINT_URL*`), shared AWS configuration files, or instance metadata. Each provider
 instance has its own client, so a stack can use several explicit providers with different
-endpoints and credentials. Redirects are never followed.
+endpoints and credentials. Redirects are never followed. Requests carry
+`pulumi-seaweedfs/<version>` in their `User-Agent` header.
 
 Proxies come from the standard `HTTPS_PROXY`, `HTTP_PROXY` (for `allowHttp` endpoints),
 and `NO_PROXY` variables. TLS certificates are always verified against the system trust

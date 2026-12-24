@@ -45,7 +45,9 @@ JDK 11, and Gradle 8.14. The [examples](examples/README.md) list the tested vers
 - **Tests:** add unit tests for logic and lifecycle tests for anything users observe
   through Pulumi. Tests must clean up their containers even when they fail.
 - **Docs:** update [docs/provider.md](docs/provider.md) and the examples when behavior or
-  configuration changes.
+  configuration changes. [docs/_index.md](docs/_index.md) is the provider's Pulumi Registry
+  page, published from each release tag: keep its configuration list current, and use
+  absolute URLs in it.
 - **Dependencies:** new Go dependencies of the plugin must pass `make licenses`. Pin new
   tools and GitHub Actions to exact versions or commit SHAs.
 

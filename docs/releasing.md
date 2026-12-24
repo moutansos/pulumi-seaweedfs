@@ -95,10 +95,10 @@ the `main` commit it was started from and is reachable only from its tags. GitHu
 its page that it belongs to no branch; that is expected. npm's provenance names the `main`
 commit the run started from, not the tagged release commit.
 
-The versions recorded on `main` (`Makefile`, the schema, the SDKs, and the examples' pins)
-stay behind the latest release. Releases do not depend on them: the workflow computes the
-next version from the tags. To bring `main` up to date, for example so its examples pin the
-latest release, open a pull request with the result of:
+The versions recorded on `main` (`Makefile`, the schema, the SDKs, the examples' pins, and
+the Registry page `docs/_index.md`) stay behind the latest release. Releases do not depend
+on them: the workflow computes the next version from the tags. To bring `main` up to date,
+for example so its examples pin the latest release, open a pull request with the result of:
 
 ```sh
 python3 scripts/version.py set X.Y.Z && make codegen
@@ -126,7 +126,7 @@ python3 scripts/version.py set X.Y.Z && make codegen
 
 - Publishing the Python SDK to PyPI: [#5](https://github.com/moutansos/pulumi-seaweedfs/issues/5)
 - Publishing the Java SDK to Maven Central: [#6](https://github.com/moutansos/pulumi-seaweedfs/issues/6)
-- Listing the provider in the Pulumi Registry, which Pulumi HCL needs to resolve
-  `pulumi/moutansos/seaweedfs`: [#7](https://github.com/moutansos/pulumi-seaweedfs/issues/7)
+- Listing the provider in the Pulumi Registry, which `pulumi package add
+  moutansos/seaweedfs` needs, and with it Pulumi HCL: [#7](https://github.com/moutansos/pulumi-seaweedfs/issues/7)
 
 Both SDKs are already built and tested by every release.

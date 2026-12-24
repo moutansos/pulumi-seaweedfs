@@ -65,8 +65,9 @@ Then point the example at the local builds:
   `repositories` in `build.gradle`.
 - **Go:** `go mod edit -replace=github.com/moutansos/pulumi-seaweedfs/sdk=/path/to/pulumi-seaweedfs/sdk`
 - **HCL:** `required_providers` declares the native provider as
-  `pulumi/moutansos/seaweedfs`. Until the provider is listed in the Pulumi Registry,
-  `pulumi install` cannot download it, so use the local plugin path above.
+  `pulumi/moutansos/seaweedfs`, which does not tell `pulumi install` where to download it.
+  Use the local plugin path above. Once the provider is listed in the Pulumi Registry,
+  `pulumi package add moutansos/seaweedfs` will record the download location instead.
 
 ## Run
 

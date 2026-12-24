@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -87,6 +88,36 @@ func TestPreflightReportsRejectedCredentials(t *testing.T) {
 	err := testClient(t, srv.URL).Preflight(context.Background())
 	if ClassOf(err) != ClassCredentials || strings.Contains(err.Error(), "correct-secret") {
 		t.Fatalf("got %v (class %s)", err, ClassOf(err))
+	}
+}
+
+func TestRequestsIdentifyTheProvider(t *testing.T) {
+	for name, api := range map[string]struct {
+		preflight func(*Client, context.Context) error
+		refuse    func(w http.ResponseWriter, status int, code string)
+	}{
+		"s3":  {(*Client).Preflight, writeError},
+		"iam": {(*Client).PreflightIAM, iamError},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv, hits := fake(t, func(n int64, w http.ResponseWriter, r *http.Request) {
+				if ua := r.UserAgent(); !slices.Contains(strings.Fields(ua), "pulumi-seaweedfs/1.2.3-rc.4") {
+					t.Errorf("request %d has User-Agent %q", n, ua)
+				}
+				api.refuse(w, http.StatusForbidden, "SignatureDoesNotMatch")
+			})
+			c, err := New(Settings{
+				Endpoint: srv.URL, AllowHTTP: true, AccessKeyID: "AKIAEXAMPLE", SecretAccessKey: "s",
+				MaxAttempts: 1, Version: "1.2.3-rc.4",
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Both the probe and the check of the configured credentials.
+			if err := api.preflight(c, context.Background()); ClassOf(err) != ClassCredentials || hits.Load() != 2 {
+				t.Fatalf("got %v after %d requests", err, hits.Load())
+			}
+		})
 	}
 }
 
