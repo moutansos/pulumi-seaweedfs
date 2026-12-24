@@ -96,9 +96,9 @@ its page that it belongs to no branch; that is expected. npm's provenance names 
 commit the run started from, not the tagged release commit.
 
 The versions recorded on `main` (`Makefile`, the schema, the SDKs, the examples' pins, and
-the Registry page `docs/_index.md`) stay behind the latest release. Releases do not depend on them: the workflow computes the
-next version from the tags. To bring `main` up to date, for example so its examples pin the
-latest release, open a pull request with the result of:
+the Registry page `docs/_index.md`) stay behind the latest release. Releases do not depend
+on them: the workflow computes the next version from the tags. To bring `main` up to date,
+for example so its examples pin the latest release, open a pull request with the result of:
 
 ```sh
 python3 scripts/version.py set X.Y.Z && make codegen
