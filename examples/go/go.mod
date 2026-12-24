@@ -3,7 +3,7 @@ module github.com/moutansos/pulumi-seaweedfs/examples/go
 go 1.26.6
 
 require (
-	github.com/moutansos/pulumi-seaweedfs/sdk v0.1.0-rc.1
+	github.com/moutansos/pulumi-seaweedfs/sdk v0.1.1
 	github.com/pulumi/pulumi/sdk/v3 v3.282.0
 )
 

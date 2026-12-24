@@ -6,7 +6,7 @@
   license = "MIT"
   readme = "README.md"
   requires-python = ">=3.9"
-  version = "0.1.0rc1"
+  version = "0.1.1"
   [project.urls]
     Homepage = "https://github.com/moutansos/pulumi-seaweedfs"
     Repository = "https://github.com/moutansos/pulumi-seaweedfs"

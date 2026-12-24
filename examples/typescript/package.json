@@ -3,7 +3,7 @@
   "private": true,
   "main": "index.ts",
   "dependencies": {
-    "@moutansos/pulumi-seaweedfs": "0.1.0-rc.1",
+    "@moutansos/pulumi-seaweedfs": "0.1.1",
     "@pulumi/pulumi": "^3.282.0"
   },
   "devDependencies": {

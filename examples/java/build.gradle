@@ -16,7 +16,7 @@ dependencies {
     // The Gson version the Pulumi Java SDK uses at runtime.
     implementation("com.google.code.gson:gson:2.10")
     implementation("com.pulumi:pulumi:1.40.7")
-    implementation("io.github.moutansos:seaweedfs:0.1.0-rc.1")
+    implementation("io.github.moutansos:seaweedfs:0.1.1")
 }
 
 application {
